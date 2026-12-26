@@ -204,6 +204,7 @@ def find_free_resources_explained(
             .where(
                 Resource.kind == kind,
                 Resource.status == "available",
+                (Resource.next_service_hours.is_(None)) | (Resource.engine_hours < Resource.next_service_hours),
                 ~exists(select(1).where(*overlap_filter)),
             )
             .order_by(Resource.id)

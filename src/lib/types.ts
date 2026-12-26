@@ -471,6 +471,21 @@ export interface OperatorLocation {
   map_url: string;
 }
 
+export interface PartnerSettlement {
+  partner_name: string;
+  lease_mode: "full_service" | "dry_lease" | string;
+  tractor_count: number;
+  partner_share_pct: number;
+  jobs_count: number;
+  gross_billed_paise: number;
+  gross_collected_paise: number;
+  diesel_deducted_paise: number;
+  net_split_base_paise: number;
+  platform_commission_paise: number;
+  partner_payout_paise: number;
+  verified_proof_jobs: number;
+}
+
 export interface DashboardResponse {
   range: DashboardRange;
   income_paise: number;
@@ -481,6 +496,7 @@ export interface DashboardResponse {
   machines: MachineMetric[];
   dues_by_village: VillageDue[];
   operator_locations?: OperatorLocation[];
+  partner_settlements?: PartnerSettlement[];
   subsidy_claim: {
     machine: string;
     percent: number;
@@ -523,6 +539,9 @@ export interface MaintenanceAlert {
   detail: string;
   engine_hours?: number;
   service_due_hours?: number;
+  service_locked?: boolean;
+  owner_type?: string;
+  partner_name?: string | null;
   waiting_farmers?: number;
   reported_at: string;
   resolved: boolean;

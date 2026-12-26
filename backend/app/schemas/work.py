@@ -19,6 +19,7 @@ class JobStartIn(BaseModel):
     meter_start: float = PydField(ge=0)
     lat: float | None = PydField(default=None, ge=-90, le=90)
     lng: float | None = PydField(default=None, ge=-180, le=180)
+    start_photo_url: str | None = None
 
 
 class JobStartOut(BaseModel):
@@ -28,6 +29,7 @@ class JobStartOut(BaseModel):
     started_at: IstDatetime
     start_lat: float | None = None
     start_lng: float | None = None
+    start_photo_url: str | None = None
 
 
 class JobLocationIn(BaseModel):
@@ -122,6 +124,7 @@ class AffectedBookingOut(BaseModel):
     phone: str
     start_at: IstDatetime
     notification_status: str
+    backup_assigned: str | None = None
 
 
 class BreakdownOut(BaseModel):
@@ -130,6 +133,7 @@ class BreakdownOut(BaseModel):
     resource_name: str
     note: str
     reported_at: IstDatetime
+    reassigned_count: int = 0
     affected_bookings: list[AffectedBookingOut]
 
 

@@ -2,6 +2,7 @@
 from decimal import Decimal, ROUND_HALF_UP
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.errors import ApiError
@@ -10,6 +11,7 @@ from app.models.core import Farmer, Field, Resource, Service, User, Village
 from app.models.money import Bill, BillLine
 from app.models.work import Breakdown, DieselLog, JobRecord
 from app.services.audit import log_audit
+from app.services.availability import find_free_resources_explained
 from app.services.notifications import breakdown_delay_hindi, queue_notification
 from app.services.pricing import round_paise
 from app.services.travel import haversine_km
@@ -102,6 +104,7 @@ def start_job(
     user: User,
     lat: float | None = None,
     lng: float | None = None,
+    start_photo_url: str | None = None,
 ) -> JobRecord:
     booking = require_operator_booking(db, booking_id, user)
     if booking.status != "confirmed":
@@ -118,6 +121,7 @@ def start_job(
         booking_id=booking.id,
         operator_user_id=user.id,
         meter_start=dec_start,
+        start_photo_url=start_photo_url,
         start_lat=dec_lat,
         start_lng=dec_lng,
         start_location_at=now if dec_lat is not None else None,
@@ -398,7 +402,7 @@ def report_breakdown(
     now = now_utc()
     affected = db.scalars(
         select(Booking)
-        .options(selectinload(Booking.farmer))
+        .options(selectinload(Booking.farmer), selectinload(Booking.reservations))
         .where(
             Booking.status.in_(("confirmed", "in_progress")),
             Booking.end_at > now,
@@ -410,17 +414,74 @@ def report_breakdown(
     ).all()
 
     affected_out: list[dict] = []
+    reassigned_count = 0
     for b in affected:
         farmer: Farmer = b.farmer
-        body = breakdown_delay_hindi(farmer, b, res.name)
-        notif = queue_notification(
-            db,
-            kind="breakdown_delay",
-            farmer=farmer,
-            booking_id=b.id,
-            body=body,
-            template="breakdown_delay",
-        )
+        backup_name: str | None = None
+
+        # Guaranteed Backup Machine Auto-Dispatch for upcoming confirmed bookings
+        if b.status == "confirmed":
+            broken_res_row = next(
+                (br for br in b.reservations if br.resource_id == res.id and br.active),
+                None,
+            )
+            if broken_res_row is not None and broken_res_row.period.lower and broken_res_row.period.upper:
+                target_vid = farmer.village_id
+                if b.field_id is not None:
+                    fld = db.get(Field, b.field_id)
+                    if fld is not None:
+                        target_vid = fld.village_id
+                backups, _, _ = find_free_resources_explained(
+                    db,
+                    required_kinds=[res.kind],
+                    period_start=broken_res_row.period.lower,
+                    period_end=broken_res_row.period.upper,
+                    exclude_booking_id=b.id,
+                    target_village_id=target_vid,
+                )
+                if backups:
+                    backup = backups[0]
+                    try:
+                        with db.begin_nested():
+                            broken_res_row.active = False
+                            db.add(
+                                BookingResource(
+                                    booking_id=b.id,
+                                    resource_id=backup.id,
+                                    period=broken_res_row.period,
+                                    active=True,
+                                )
+                            )
+                            db.flush()
+                        backup_name = backup.name
+                        reassigned_count += 1
+                    except IntegrityError:
+                        backup_name = None
+
+        if backup_name is not None:
+            body = (
+                f"नमस्ते {farmer.name}, आपकी बुकिंग #{b.id} के लिए बैकअप मशीन ({backup_name}) "
+                f"अपने आप भेज दी गई है — आपका समय नहीं बदला है। — धरती एग्री रेंटल्स"
+            )
+            notif = queue_notification(
+                db,
+                kind="booking_changed",
+                farmer=farmer,
+                booking_id=b.id,
+                body=body,
+                template="backup_dispatched",
+            )
+        else:
+            body = breakdown_delay_hindi(farmer, b, res.name)
+            notif = queue_notification(
+                db,
+                kind="breakdown_delay",
+                farmer=farmer,
+                booking_id=b.id,
+                body=body,
+                template="breakdown_delay",
+            )
+
         affected_out.append(
             {
                 "booking_id": b.id,
@@ -429,6 +490,7 @@ def report_breakdown(
                 "phone": farmer.phone,
                 "start_at": b.start_at,
                 "notification_status": notif.status,
+                "backup_assigned": backup_name,
             }
         )
 
@@ -440,7 +502,12 @@ def report_breakdown(
         user_id=user.id,
         reason=note.strip(),
         before={"status": prev_status},
-        after={"status": res.status, "breakdown_id": bd.id, "affected_count": len(affected_out)},
+        after={
+            "status": res.status,
+            "breakdown_id": bd.id,
+            "affected_count": len(affected_out),
+            "reassigned_count": reassigned_count,
+        },
     )
     db.commit()
     db.refresh(bd)
@@ -450,5 +517,6 @@ def report_breakdown(
         "resource_name": res.name,
         "note": bd.note,
         "reported_at": bd.reported_at,
+        "reassigned_count": reassigned_count,
         "affected_bookings": affected_out,
     }

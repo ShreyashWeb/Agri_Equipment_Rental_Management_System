@@ -249,6 +249,74 @@ export default function DashboardPage() {
             )}
           </div>
 
+          {/* Fleet Partner Revenue-Share Settlements (Immutable Ledger Split) */}
+          {data.partner_settlements && data.partner_settlements.length > 0 && (
+            <div className="card p-5">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold text-soil-900">
+                    {t("Fleet Partner Revenue Split & Payouts", "फ्लीट पार्टनर हिस्सेदारी और भुगतान")}
+                  </h2>
+                  <p className="text-xs text-soil-500">
+                    {t(
+                      "Auto-split from immutable payment ledger • Partner covers maintenance • Tamper-proof job audit",
+                      "लॉक किए गए पेमेंट लेजर से ऑटो-स्प्लिट • मेंटेनेंस पार्टनर का • सत्यापित जॉब प्रमाण"
+                    )}
+                  </p>
+                </div>
+                <span className="rounded-full bg-dharti-100 px-3 py-1 text-xs font-semibold text-dharti-800">
+                  {t("Asset-Light Fleet Model", "एसेट-लाइट मॉडल")}
+                </span>
+              </div>
+              <div className="grid gap-3 md:grid-cols-2">
+                {data.partner_settlements.map((ps) => (
+                  <div
+                    key={`${ps.partner_name}-${ps.lease_mode}`}
+                    className="rounded-xl border border-soil-200 bg-soil-50/60 p-4"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="font-bold text-soil-900">{ps.partner_name}</p>
+                        <p className="text-xs text-soil-500">
+                          {ps.tractor_count} {t("tractors", "ट्रैक्टर")} •{" "}
+                          {ps.lease_mode === "dry_lease"
+                            ? t("Dry Lease (diesel deducted before split)", "ड्राई लीज़ (डीज़ल कटौती)")
+                            : t("Full Service (partner covers diesel)", "फुल सर्विस")}
+                        </p>
+                      </div>
+                      <span className="rounded-full bg-harvest-100 px-2.5 py-0.5 text-xs font-bold text-harvest-900">
+                        {ps.partner_share_pct}% Partner / {Math.round((100 - ps.partner_share_pct) * 100) / 100}% Platform
+                      </span>
+                    </div>
+                    <div className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+                      <div className="rounded-lg bg-white p-2.5 border border-soil-100">
+                        <p className="text-soil-500">{t("Collected", "वसूली")}</p>
+                        <p className="mt-0.5 font-bold text-soil-900">{formatINR(ps.gross_collected_paise)}</p>
+                      </div>
+                      <div className="rounded-lg bg-white p-2.5 border border-soil-100">
+                        <p className="text-soil-500">{t("Diesel Deducted", "डीज़ल कटौती")}</p>
+                        <p className="mt-0.5 font-bold text-soil-900">{formatINR(ps.diesel_deducted_paise)}</p>
+                      </div>
+                      <div className="rounded-lg bg-dharti-50 p-2.5 border border-dharti-200">
+                        <p className="text-dharti-700">{t("Platform Share", "प्लेटफ़ॉर्म हिस्सा")}</p>
+                        <p className="mt-0.5 font-bold text-dharti-900">{formatINR(ps.platform_commission_paise)}</p>
+                      </div>
+                      <div className="rounded-lg bg-harvest-50 p-2.5 border border-harvest-200">
+                        <p className="text-harvest-800">{t("Partner Payout", "पार्टनर भुगतान")}</p>
+                        <p className="mt-0.5 font-bold text-harvest-900">{formatINR(ps.partner_payout_paise)}</p>
+                      </div>
+                    </div>
+                    <p className="mt-2.5 text-[11px] text-soil-600">
+                      {t("Jobs in range:", "अवधि में काम:")} <strong>{ps.jobs_count}</strong> •{" "}
+                      {t("Verified proof (GPS/Meter/Photo):", "सत्यापित प्रमाण:")}{" "}
+                      <strong>{ps.verified_proof_jobs}/{ps.jobs_count}</strong>
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {visibleWidgets.map((widget) => (
             <div key={widget.id}>
               {widget.render({

@@ -35,6 +35,7 @@ class JobRecord(Base):
     stuck_waived_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))  # reason is in audit_log
     stuck_waived_at: Mapped[datetime | None] = tstz()
     photo_url: Mapped[str | None] = mapped_column(Text)
+    start_photo_url: Mapped[str | None] = mapped_column(Text)
     start_lat: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
     start_lng: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
     start_location_at: Mapped[datetime | None] = tstz()

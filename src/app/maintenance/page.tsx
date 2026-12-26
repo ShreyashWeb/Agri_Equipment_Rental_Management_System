@@ -49,10 +49,19 @@ export default function MaintenancePage() {
     load();
   }, []);
 
-  const handleResolve = async (id: number) => {
-    await api.resolveAlert(id);
-    setToast("Alert marked resolved & waiting farmers notified");
-    await load();
+  const handleResolve = async (alert: MaintenanceAlert) => {
+    try {
+      await api.completeMachineService(
+        alert.resource_id,
+        alert.service_locked
+          ? "Scheduled service completed — lockout cleared"
+          : "Breakdown / maintenance resolved"
+      );
+      setToast(`${alert.resource_name} serviced & unlocked for bookings!`);
+      await load();
+    } catch (e) {
+      setToast(e instanceof Error ? e.message : "Could not update service status");
+    }
   };
 
   return (
@@ -108,6 +117,16 @@ export default function MaintenancePage() {
                         >
                           {a.resolved ? "Resolved" : a.kind.replace("_", " ")}
                         </Badge>
+                        {a.service_locked ? (
+                          <Badge className="border-red-300 bg-red-600 text-white">
+                            AUTO-LOCKED (No New Bookings)
+                          </Badge>
+                        ) : null}
+                        {a.partner_name ? (
+                          <Badge className="border-harvest-200 bg-harvest-50 text-harvest-800">
+                            Partner: {a.partner_name}
+                          </Badge>
+                        ) : null}
                         {a.waiting_farmers ? (
                           <Badge className="border-red-200 bg-white text-red-700">
                             {a.waiting_farmers} farmers waiting
@@ -125,10 +144,11 @@ export default function MaintenancePage() {
                     {!a.resolved && (
                       <button
                         type="button"
-                        onClick={() => handleResolve(a.id)}
+                        onClick={() => handleResolve(a)}
                         className="btn-secondary shrink-0 text-xs"
                       >
-                        <CheckCircle2 className="h-3.5 w-3.5" /> Mark Resolved
+                        <CheckCircle2 className="h-3.5 w-3.5" />{" "}
+                        {a.service_locked ? "Log Service & Unlock" : "Log Service / Resolve"}
                       </button>
                     )}
                   </div>

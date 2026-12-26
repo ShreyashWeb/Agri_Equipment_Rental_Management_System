@@ -145,6 +145,9 @@ class Resource(Base):
             "last_location_stage IS NULL OR last_location_stage IN ('arriving', 'at_start')",
             name="last_location_stage_valid",
         ),
+        CheckConstraint("owner_type IN ('company', 'partner')", name="owner_type_valid"),
+        CheckConstraint("lease_mode IN ('full_service', 'dry_lease')", name="lease_mode_valid"),
+        CheckConstraint("partner_share_pct >= 0 AND partner_share_pct <= 100", name="partner_share_valid"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
@@ -160,5 +163,9 @@ class Resource(Base):
     last_location_at: Mapped[datetime | None] = tstz()
     last_location_stage: Mapped[str | None] = mapped_column(Text)
     last_location_booking_id: Mapped[int | None] = mapped_column(BigInteger)
+    owner_type: Mapped[str] = mapped_column(Text, server_default=text("'company'"))
+    partner_name: Mapped[str | None] = mapped_column(Text)
+    partner_share_pct: Mapped[Decimal] = mapped_column(Numeric(5, 2), server_default=text("0"))
+    lease_mode: Mapped[str] = mapped_column(Text, server_default=text("'full_service'"))
 
     user: Mapped[User | None] = relationship()

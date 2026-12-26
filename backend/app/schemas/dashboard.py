@@ -32,6 +32,21 @@ class OperatorLocationOut(BaseModel):
     map_url: str
 
 
+class PartnerSettlementOut(BaseModel):
+    partner_name: str
+    lease_mode: str
+    tractor_count: int
+    partner_share_pct: float
+    jobs_count: int
+    gross_billed_paise: int
+    gross_collected_paise: int
+    diesel_deducted_paise: int
+    net_split_base_paise: int
+    platform_commission_paise: int
+    partner_payout_paise: int
+    verified_proof_jobs: int
+
+
 class DashboardOut(BaseModel):
     range: str
     from_: IstDatetime = Field(serialization_alias="from")
@@ -42,3 +57,4 @@ class DashboardOut(BaseModel):
     machines: list[MachineMetricOut]
     dues_by_village: list[VillageDueOut]
     operator_locations: list[OperatorLocationOut] = []
+    partner_settlements: list[PartnerSettlementOut] = []

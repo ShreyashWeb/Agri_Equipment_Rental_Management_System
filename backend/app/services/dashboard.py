@@ -11,7 +11,7 @@ from app.config import get_settings
 from app.models.booking import Booking, BookingResource
 from app.models.core import Farmer, Field, Resource, Village
 from app.models.money import Bill
-from app.models.work import Breakdown, DieselLog, ServiceLog, ToolRental
+from app.models.work import Breakdown, DieselLog, JobRecord, ServiceLog, ToolRental
 from app.services.travel import haversine_km
 from app.timeutil import IST, now_utc, to_ist
 
@@ -257,6 +257,84 @@ def compute_dashboard(db: Session, *, range_name: str, as_of: datetime | None = 
             }
         )
 
+    # Fleet Partner revenue-share settlements (computed from immutable payments ledger)
+    partner_machines = db.scalars(
+        select(Resource)
+        .where(Resource.owner_type == "partner", Resource.partner_name.is_not(None))
+        .order_by(Resource.partner_name.asc(), Resource.id.asc())
+    ).all()
+    partner_groups: dict[tuple[str, str], list[Resource]] = {}
+    for pm in partner_machines:
+        key = (pm.partner_name or "Partner Fleet", pm.lease_mode)
+        partner_groups.setdefault(key, []).append(pm)
+
+    partner_settlements: list[dict] = []
+    for (p_name, lease_mode), res_list in partner_groups.items():
+        r_ids = [r.id for r in res_list]
+        avg_share = round(sum(float(r.partner_share_pct) for r in res_list) / len(res_list), 2)
+
+        bill_rows = db.execute(
+            select(Bill.booking_id, Bill.total_paise, Bill.paid_paise)
+            .where(
+                Bill.created_at >= start_dt,
+                Bill.created_at < end_excl,
+                Bill.booking_id.in_(
+                    select(BookingResource.booking_id).where(
+                        BookingResource.resource_id.in_(r_ids),
+                        BookingResource.active.is_(True),
+                    )
+                ),
+            )
+        ).all()
+
+        b_ids = [bid for bid, _, _ in bill_rows if bid is not None]
+        gross_billed = sum(int(tot) for _, tot, _ in bill_rows)
+        gross_collected = sum(int(paid) for _, _, paid in bill_rows)
+
+        diesel_deducted = 0
+        if lease_mode == "dry_lease":
+            raw_diesel = int(
+                db.scalar(
+                    select(func.coalesce(func.sum(DieselLog.amount_paise), 0)).where(
+                        DieselLog.resource_id.in_(r_ids),
+                        DieselLog.filled_at >= start_dt,
+                        DieselLog.filled_at < end_excl,
+                    )
+                )
+                or 0
+            )
+            diesel_deducted = min(raw_diesel, gross_collected)
+
+        net_split_base = max(0, gross_collected - diesel_deducted)
+        partner_payout = int(round(net_split_base * (avg_share / 100.0)))
+        platform_commission = net_split_base - partner_payout
+
+        verified_proof = 0
+        if b_ids:
+            j_rows = db.scalars(select(JobRecord).where(JobRecord.booking_id.in_(b_ids))).all()
+            for jr in j_rows:
+                if jr.meter_end is not None and (
+                    jr.photo_url is not None or jr.start_lat is not None or jr.confirmed_at is not None
+                ):
+                    verified_proof += 1
+
+        partner_settlements.append(
+            {
+                "partner_name": p_name,
+                "lease_mode": lease_mode,
+                "tractor_count": len(res_list),
+                "partner_share_pct": avg_share,
+                "jobs_count": len(bill_rows),
+                "gross_billed_paise": gross_billed,
+                "gross_collected_paise": gross_collected,
+                "diesel_deducted_paise": diesel_deducted,
+                "net_split_base_paise": net_split_base,
+                "platform_commission_paise": platform_commission,
+                "partner_payout_paise": partner_payout,
+                "verified_proof_jobs": verified_proof,
+            }
+        )
+
     return {
         "range": range_name,
         "from_": start_dt,
@@ -267,6 +345,7 @@ def compute_dashboard(db: Session, *, range_name: str, as_of: datetime | None = 
         "machines": machine_out,
         "dues_by_village": dues_out,
         "operator_locations": operator_locations,
+        "partner_settlements": partner_settlements,
     }
 
 

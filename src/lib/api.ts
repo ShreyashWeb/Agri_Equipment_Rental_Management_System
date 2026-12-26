@@ -940,7 +940,8 @@ export const api = {
         resource_name: string;
         note: string;
         reported_at: string;
-        affected_bookings?: unknown[];
+        reassigned_count?: number;
+        affected_bookings?: { booking_id: number; backup_assigned?: string | null }[];
       }>("/breakdowns", {
         method: "POST",
         body: JSON.stringify({
@@ -949,6 +950,12 @@ export const api = {
           note: payload.issue,
         }),
       });
+      const reassigned = res.reassigned_count ?? 0;
+      const totalAffected = (res.affected_bookings ?? []).length;
+      const detail =
+        reassigned > 0
+          ? `${reassigned} upcoming job(s) auto-reassigned to backup machines; ${totalAffected} farmer(s) notified.`
+          : `${totalAffected} waiting farmer(s) notified.`;
       return {
         id: res.id,
         resource_id: res.resource_id,
@@ -956,8 +963,8 @@ export const api = {
         kind: "breakdown",
         severity: payload.severity === "critical" ? "critical" : "warning",
         title: res.note,
-        detail: `${(res.affected_bookings ?? []).length} waiting farmer(s) notified.`,
-        waiting_farmers: (res.affected_bookings ?? []).length,
+        detail,
+        waiting_farmers: Math.max(0, totalAffected - reassigned),
         reported_at: res.reported_at,
         resolved: false,
       };
@@ -1189,6 +1196,7 @@ export const api = {
         })),
         dues_by_village: duesList,
         operator_locations: raw.operator_locations ?? [],
+        partner_settlements: raw.partner_settlements ?? [],
         subsidy_claim: raw.subsidy_claim ?? {
           machine: "Combine Harvester 1",
           percent: 40,
@@ -1257,6 +1265,23 @@ export const api = {
     if (!shouldUseMock()) return;
     const alert = mockState.alerts.find((a) => a.id === id);
     if (alert) alert.resolved = true;
+  },
+
+  async completeMachineService(
+    resourceId: number,
+    note = "Scheduled service completed"
+  ): Promise<{ resource_name: string; next_service_hours: number }> {
+    if (!shouldUseMock()) {
+      return request<{ resource_name: string; next_service_hours: number }>(
+        `/maintenance/${resourceId}/service-complete`,
+        {
+          method: "POST",
+          body: JSON.stringify({ note, cost_paise: 0, interval_hours: 250 }),
+        }
+      );
+    }
+    await delay(150);
+    return { resource_name: `Machine #${resourceId}`, next_service_hours: 500 };
   },
 
   // ---------- CRM Booking Tickets (Frontend Design Doc Section 5 & 7) ----------

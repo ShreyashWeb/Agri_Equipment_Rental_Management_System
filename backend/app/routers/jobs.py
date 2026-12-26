@@ -54,6 +54,7 @@ def post_job_start(
         user=user,
         lat=body.lat,
         lng=body.lng,
+        start_photo_url=body.start_photo_url,
     )
     return JobStartOut(
         booking_id=job.booking_id,
@@ -62,6 +63,7 @@ def post_job_start(
         started_at=job.started_at,
         start_lat=float(job.start_lat) if job.start_lat is not None else None,
         start_lng=float(job.start_lng) if job.start_lng is not None else None,
+        start_photo_url=job.start_photo_url,
     )
 
 

@@ -1,14 +1,19 @@
 """Additional read endpoints used by the frontend screens: /maintenance, /tools, /bookings, /admin/pending-users."""
+from decimal import Decimal
+
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field as PydField
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.auth.deps import require
 from app.db import get_db
+from app.errors import ApiError
 from app.models.booking import Booking, BookingResource
 from app.models.core import Farmer, Resource, User
 from app.models.money import Bill
-from app.models.work import Breakdown, JobRecord, SparePart, ToolRental
+from app.models.work import Breakdown, JobRecord, ServiceLog, SparePart, ToolRental
+from app.services.audit import log_audit
 from app.timeutil import ist_iso, now_utc
 
 router = APIRouter(tags=["extras"])
@@ -53,10 +58,17 @@ def get_maintenance(
                     "resource_name": m.name,
                     "kind": "overdue" if overdue else "service_due",
                     "severity": "critical" if overdue else "warning",
-                    "title": f"Service {'overdue' if overdue else 'due soon'} ({float(m.engine_hours)}h / {float(m.next_service_hours)}h)",
-                    "detail": f"{m.name} has logged {float(m.engine_hours)} engine hours.",
+                    "title": f"Service {'overdue — AUTO-LOCKED' if overdue else 'due soon'} ({float(m.engine_hours)}h / {float(m.next_service_hours)}h)",
+                    "detail": (
+                        f"{m.name} is automatically locked from new bookings until service is logged."
+                        if overdue
+                        else f"{m.name} has logged {float(m.engine_hours)} engine hours."
+                    ),
                     "engine_hours": float(m.engine_hours),
                     "service_due_hours": float(m.next_service_hours),
+                    "service_locked": overdue,
+                    "owner_type": m.owner_type,
+                    "partner_name": m.partner_name,
                     "reported_at": ist_iso(now_utc()),
                     "resolved": False,
                 }
@@ -103,6 +115,76 @@ def get_maintenance(
         )
 
     return {"alerts": alerts, "spares": spares, "payroll": payroll}
+
+
+class ServiceCompleteIn(BaseModel):
+    note: str = PydField(default="Scheduled service completed", min_length=1, max_length=300)
+    cost_paise: int = PydField(default=0, ge=0)
+    interval_hours: float = PydField(default=250.0, gt=0, le=2000)
+
+
+@router.post("/maintenance/{resource_id}/service-complete")
+def complete_machine_service(
+    resource_id: int,
+    body: ServiceCompleteIn,
+    user: User = Depends(require("owner", "manager")),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Log completed maintenance service, extend next_service_hours, and unlock a service-locked machine."""
+    res = db.get(Resource, resource_id)
+    if res is None:
+        raise ApiError(404, "not_found", "Machine not found")
+    if res.type == "operator":
+        raise ApiError(400, "bad_request", "Cannot log machine service on an operator")
+
+    now = now_utc()
+    before = {
+        "status": res.status,
+        "engine_hours": float(res.engine_hours),
+        "next_service_hours": float(res.next_service_hours) if res.next_service_hours is not None else None,
+    }
+    res.next_service_hours = (res.engine_hours + Decimal(str(body.interval_hours))).quantize(Decimal("0.1"))
+    if res.status in ("maintenance", "breakdown"):
+        res.status = "available"
+
+    # Resolve any open breakdown tickets on this resource
+    open_bds = db.scalars(
+        select(Breakdown).where(Breakdown.resource_id == res.id, Breakdown.resolved_at.is_(None))
+    ).all()
+    for bd in open_bds:
+        bd.resolved_at = now
+
+    db.add(
+        ServiceLog(
+            resource_id=res.id,
+            engine_hours_at=res.engine_hours,
+            note=body.note.strip(),
+            cost_paise=body.cost_paise,
+        )
+    )
+    log_audit(
+        db,
+        action="service_completed_unlocked",
+        entity="resource",
+        entity_id=res.id,
+        user_id=user.id,
+        reason=body.note.strip(),
+        before=before,
+        after={
+            "status": res.status,
+            "engine_hours": float(res.engine_hours),
+            "next_service_hours": float(res.next_service_hours),
+        },
+    )
+    db.commit()
+    return {
+        "resource_id": res.id,
+        "resource_name": res.name,
+        "status": res.status,
+        "engine_hours": float(res.engine_hours),
+        "next_service_hours": float(res.next_service_hours),
+        "service_locked": False,
+    }
 
 
 @router.get("/tools")
