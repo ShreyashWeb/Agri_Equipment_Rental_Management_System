@@ -5,6 +5,7 @@
 // - Emulates backend business rules (pricing, paise, 409 slot_taken, bill generation)
 //   inside mock mode ONLY so UI components never calculate prices or availability.
 
+import { getFirebaseAuth } from "./firebase";
 import {
   DEMO_USERS,
   INITIAL_ALERTS,
@@ -60,16 +61,20 @@ import type {
 } from "./types";
 
 export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+  process.env.NEXT_PUBLIC_API_URL ||
+  process.env.NEXT_PUBLIC_API_BASE_URL ||
+  "http://localhost:8000/api/v1";
 
-export const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK !== "false";
+export const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK === "true";
 
 export class ApiError extends Error {
   status: number;
+  code?: string;
   data?: unknown;
-  constructor(status: number, message: string, data?: unknown) {
+  constructor(status: number, message: string, data?: unknown, code?: string) {
     super(message);
     this.status = status;
+    this.code = code;
     this.data = data;
   }
 }
@@ -120,8 +125,18 @@ async function delay(ms = 180) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const token = await tokenGetter();
+export async function apiFetch<T>(
+  path: string,
+  options: RequestInit = {}
+): Promise<T> {
+  const auth = getFirebaseAuth();
+  let token: string | null = null;
+  if (auth?.currentUser) {
+    token = await auth.currentUser.getIdToken();
+  } else {
+    token = await tokenGetter();
+  }
+
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     ...(options.headers as Record<string, string>),
@@ -129,20 +144,47 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }
+
   const res = await fetch(`${API_BASE_URL}${path}`, {
     ...options,
     headers,
   });
+
   const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
-  if (!res.ok) {
-    const msg =
-      (data && (data.message || data.detail || data.error)) ||
-      `Request failed (${res.status})`;
-    throw new ApiError(res.status, msg, data);
+  let data: Record<string, unknown> | null = null;
+  try {
+    data = text ? (JSON.parse(text) as Record<string, unknown>) : null;
+  } catch {
+    data = null;
   }
+
+  if (!res.ok) {
+    const detail =
+      data && typeof data.detail === "object" && data.detail !== null
+        ? (data.detail as Record<string, unknown>)
+        : null;
+    const code =
+      (data?.error as string | undefined) ||
+      (detail?.error as string | undefined) ||
+      (typeof data?.detail === "string" ? data.detail : undefined);
+    const msg =
+      (data?.message as string | undefined) ||
+      (detail?.message as string | undefined) ||
+      (typeof data?.detail === "string" ? data.detail : undefined) ||
+      code ||
+      `Request failed (${res.status})`;
+
+    if (res.status === 401 && typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
+      window.location.replace("/login");
+    }
+
+    throw new ApiError(res.status, msg, data, code);
+  }
+
   return data as T;
 }
+
+const request = apiFetch;
 
 // ---------- Service rate calculator (emulates FastAPI backend ONLY inside mock) ----------
 function mockEstimatePaise(service: ServiceCode, areaAcres: number, hours = 3, isGroup = false): number {
