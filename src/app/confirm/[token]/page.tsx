@@ -7,6 +7,8 @@ import {
   Camera,
   CheckCircle2,
   Languages,
+  QrCode,
+  Smartphone,
   Sprout,
 } from "lucide-react";
 import { api } from "@/lib/api";
@@ -187,17 +189,66 @@ export default function FarmerConfirmPage() {
             </div>
 
             {job.confirmed ? (
-              <div className="rounded-2xl border border-emerald-300 bg-emerald-50 p-5 text-center">
-                <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-700" />
-                <p className="mt-2 font-hindi text-lg font-bold text-emerald-900">
-                  {t("Confirmed! Thank you.", "पुष्टि हो गई! धन्यवाद।")}
-                </p>
-                <p className="mt-1 font-hindi text-xs text-emerald-800">
-                  {t(
-                    "Your bill has been finalized. You can pay cash or UPI.",
-                    "आपका बिल पक्का हो गया है। आप नकद या UPI से भुगतान कर सकते हैं।"
-                  )}
-                </p>
+              <div className="space-y-3">
+                <div className="rounded-2xl border border-emerald-300 bg-emerald-50 p-5 text-center">
+                  <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-700" />
+                  <p className="mt-2 font-hindi text-lg font-bold text-emerald-900">
+                    {t("Confirmed! Thank you.", "पुष्टि हो गई! धन्यवाद।")}
+                  </p>
+                  <p className="mt-1 font-hindi text-xs text-emerald-800">
+                    {t(
+                      "Your bill has been finalized. Pay below via UPI or pay cash at the office.",
+                      "आपका बिल पक्का हो गया है। नीचे UPI से तुरंत भुगतान करें या ऑफिस में नकद दें।"
+                    )}
+                  </p>
+                </div>
+
+                {job.backend_bill_paise > 0 && (() => {
+                  const upiId = process.env.NEXT_PUBLIC_UPI_ID || "dharti.rentals@upi";
+                  const rupees = (job.backend_bill_paise / 100).toFixed(2);
+                  const upiUri = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(
+                    "Dharti Agri Rentals"
+                  )}&am=${rupees}&cu=INR&tn=${encodeURIComponent(`${job.booking_id} ${job.farmer_name}`)}`;
+                  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(
+                    upiUri
+                  )}`;
+                  return (
+                    <div className="rounded-2xl border border-dharti-200 bg-white p-4 text-center shadow-sm">
+                      <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-dharti-800">
+                        <QrCode className="h-4 w-4" />
+                        {t("Pay Now via UPI", "UPI से तुरंत भुगतान करें")}
+                      </p>
+                      <div className="my-3 flex justify-center">
+                        <img
+                          src={qrUrl}
+                          alt="Dharti UPI QR Code"
+                          width={160}
+                          height={160}
+                          className="rounded-xl border border-soil-200 p-1.5"
+                        />
+                      </div>
+                      <p className="text-[11px] text-soil-500">
+                        UPI ID: <span className="font-mono font-semibold text-soil-800">{upiId}</span>
+                      </p>
+                      <a
+                        href={upiUri}
+                        className="btn-primary mt-3 flex min-h-[50px] w-full items-center justify-center gap-2 font-hindi text-sm"
+                      >
+                        <Smartphone className="h-4 w-4" />
+                        {t(
+                          `Pay ${formatINR(job.backend_bill_paise)} (PhonePe / GPay / Paytm)`,
+                          `${formatINR(job.backend_bill_paise)} UPI से भुगतान करें`
+                        )}
+                      </a>
+                      <p className="mt-2 font-hindi text-[11px] text-soil-500">
+                        {t(
+                          "Cash & partial payments are also accepted at the Dharti office.",
+                          "ऑफिस में नकद या किस्तों में भुगतान भी स्वीकार है।"
+                        )}
+                      </p>
+                    </div>
+                  );
+                })()}
               </div>
             ) : job.dispute_note ? (
               <div className="rounded-2xl border border-harvest-300 bg-harvest-50 p-4 text-center">
