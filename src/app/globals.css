@@ -1,0 +1,52 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    background-color: #f7f5f0;
+    color: #1c1917;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    background-color: #f7f5f0;
+    color: #1c1917;
+    min-height: 100vh;
+  }
+}
+
+@layer components {
+  .card {
+    @apply bg-white rounded-2xl border border-soil-200/80 shadow-card;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-dharti-800 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-dharti-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-soil-200 bg-white px-4 py-2.5 text-sm font-semibold text-soil-800 transition hover:bg-soil-50 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-harvest {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-harvest-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-harvest-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .input-field {
+    @apply w-full rounded-xl border border-soil-200 bg-white px-3.5 py-2.5 text-sm text-soil-900 placeholder:text-soil-400 focus:border-dharti-700 focus:outline-none focus:ring-2 focus:ring-dharti-700/15;
+  }
+
+  .label-text {
+    @apply mb-1.5 block text-xs font-semibold uppercase tracking-wide text-soil-600;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #fff !important;
+  }
+}
