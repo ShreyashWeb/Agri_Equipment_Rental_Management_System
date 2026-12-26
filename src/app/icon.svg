@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="16" fill="#14532D"/>
+  <rect x="2.5" y="2.5" width="59" height="59" rx="13.5" stroke="#22C55E" stroke-opacity="0.35" stroke-width="2"/>
+  <!-- Tractor body -->
+  <path d="M16 36V24C16 21.8 17.8 20 20 20H32L36 28H46C48.2 28 50 29.8 50 32V38H16V36Z" fill="#FBBF24"/>
+  <!-- Cab window -->
+  <path d="M20 23H29.5L32 28H20V23Z" fill="#14532D"/>
+  <!-- Exhaust pipe -->
+  <rect x="42" y="18" width="3.5" height="10" rx="1.75" fill="#FDE68A"/>
+  <!-- Rear big wheel -->
+  <circle cx="22" cy="41" r="10" fill="#14532D" stroke="#FBBF24" stroke-width="4"/>
+  <circle cx="22" cy="41" r="3" fill="#FDE68A"/>
+  <!-- Front small wheel -->
+  <circle cx="46" cy="44" r="6.5" fill="#14532D" stroke="#FBBF24" stroke-width="3.5"/>
+  <circle cx="46" cy="44" r="2" fill="#FDE68A"/>
+</svg>
