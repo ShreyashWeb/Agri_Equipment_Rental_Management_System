@@ -155,7 +155,15 @@ export async function apiFetch<T>(
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const res = await fetch(`${API_BASE_URL}${path}`, {
+  const effectiveBase =
+    typeof window !== "undefined" &&
+    window.location.hostname !== "localhost" &&
+    window.location.hostname !== "127.0.0.1" &&
+    (API_BASE_URL.includes("localhost") || API_BASE_URL.includes("127.0.0.1"))
+      ? "/api/v1"
+      : API_BASE_URL;
+
+  const res = await fetch(`${effectiveBase}${path}`, {
     ...options,
     headers,
   });
