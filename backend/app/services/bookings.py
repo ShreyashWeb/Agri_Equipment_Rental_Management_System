@@ -150,12 +150,14 @@ def create_booking(
     chosen: list[Resource] = []
     last_missing = plan.required_kinds[0] if plan.required_kinds else "resource"
 
+    target_village_id = field.village_id if field is not None else farmer.village_id
     for _ in range(3):
         resources, missing_kind = find_free_resources(
             db,
             required_kinds=plan.required_kinds,
             period_start=period_start,
             period_end=plan.end_at,
+            target_village_id=target_village_id,
         )
         if resources is None:
             assert missing_kind is not None
@@ -307,12 +309,14 @@ def patch_booking(
         period = Range(period_start, new_end, bounds="[)")
 
         if booking.status in ("confirmed", "in_progress"):
+            target_vid = booking.field.village_id if booking.field is not None else booking.farmer.village_id
             resources, missing_kind = find_free_resources(
                 db,
                 required_kinds=required_kinds,
                 period_start=period_start,
                 period_end=new_end,
                 exclude_booking_id=booking.id,
+                target_village_id=target_vid,
             )
             if resources is None:
                 assert missing_kind is not None

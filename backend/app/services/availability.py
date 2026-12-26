@@ -7,11 +7,113 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.errors import ApiError
-from app.models.booking import BookingResource
-from app.models.core import Field, Resource, Service, Village
+from app.models.booking import Booking, BookingResource
+from app.models.core import Farmer, Field, Resource, Service, Village
 from app.services.pricing import compute_duration_and_kinds
-from app.services.travel import get_travel_minutes
-from app.timeutil import IST, to_ist
+from app.services.travel import get_travel_minutes, haversine_km
+from app.timeutil import IST, now_utc, to_ist
+
+
+def _pick_best_fit(
+    db: Session,
+    candidates: list[Resource],
+    *,
+    period_start: datetime,
+    target_village: Village | None,
+    exclude_booking_id: int | None,
+) -> Resource:
+    """Rank available resources using a deterministic Best-Fit Fleet Allocation score:
+      1. Service headroom (prefer healthy tractors/harvesters far from service due)
+      2. Daily load balancing (spread work fairly across all tractors, implements, operators)
+      3. Same-village clustering (prefer a machine/operator finishing in the same village within 90 min)
+      4. Recent operator GPS proximity to target village (within 3 hours)
+    """
+    if len(candidates) == 1:
+        return candidates[0]
+
+    candidate_ids = [c.id for c in candidates]
+    day_ist = to_ist(period_start).date()
+    day_start = datetime.combine(day_ist, time(0, 0), tzinfo=IST)
+    day_end = day_start + timedelta(days=1)
+    day_window = Range(day_start, day_end, bounds="[)")
+
+    # Fetch same-day active reservations for all candidates in one query
+    day_stmt = (
+        select(
+            BookingResource.resource_id,
+            Booking.end_at,
+            Field.village_id.label("field_village_id"),
+            Farmer.village_id.label("farmer_village_id"),
+        )
+        .join(Booking, Booking.id == BookingResource.booking_id)
+        .join(Farmer, Farmer.id == Booking.farmer_id)
+        .outerjoin(Field, Field.id == Booking.field_id)
+        .where(
+            BookingResource.resource_id.in_(candidate_ids),
+            BookingResource.active.is_(True),
+            Booking.status.in_(("confirmed", "in_progress", "completed")),
+            BookingResource.period.op("&&")(day_window),
+        )
+    )
+    if exclude_booking_id is not None:
+        day_stmt = day_stmt.where(Booking.id != exclude_booking_id)
+
+    day_jobs: dict[int, int] = {cid: 0 for cid in candidate_ids}
+    same_village_nearby: set[int] = set()
+    cluster_earliest = period_start - timedelta(minutes=90)
+
+    for rid, end_at, field_vid, farmer_vid in db.execute(day_stmt).all():
+        day_jobs[rid] = day_jobs.get(rid, 0) + 1
+        job_vid = field_vid if field_vid is not None else farmer_vid
+        if (
+            target_village is not None
+            and job_vid == target_village.id
+            and cluster_earliest <= end_at <= period_start + timedelta(minutes=30)
+        ):
+            same_village_nearby.add(rid)
+
+    now = now_utc()
+
+    def _rank_key(res: Resource) -> tuple[float, float, int]:
+        score = 0.0
+
+        # 1. Service headroom for powered machines
+        if res.next_service_hours is not None:
+            remaining = float(res.next_service_hours - res.engine_hours)
+            if remaining <= 0:
+                score -= 60.0
+            elif remaining <= 15:
+                score -= 25.0
+            else:
+                score += min(15.0, remaining / 10.0)
+
+        # 2. Fair daily load balancing across the fleet
+        score -= 20.0 * day_jobs.get(res.id, 0)
+
+        # 3. Same-village clustering bonus (reduces deadhead travel & diesel)
+        if res.id in same_village_nearby:
+            score += 45.0
+
+        # 4. Operator live GPS proximity bonus (if captured within last 3 hours)
+        if (
+            res.type == "operator"
+            and target_village is not None
+            and target_village.lat is not None
+            and target_village.lng is not None
+            and res.last_lat is not None
+            and res.last_lng is not None
+            and res.last_location_at is not None
+            and (now - res.last_location_at) <= timedelta(hours=3)
+        ):
+            dist_km = haversine_km(
+                float(res.last_lat), float(res.last_lng), float(target_village.lat), float(target_village.lng)
+            )
+            score += max(0.0, 20.0 - dist_km * 2.0)
+
+        # Higher score first; tie-break by lower engine_hours, then lower id
+        return (-score, float(res.engine_hours), res.id)
+
+    return min(candidates, key=_rank_key)
 
 
 def find_free_resources(
@@ -21,12 +123,14 @@ def find_free_resources(
     period_start: datetime,
     period_end: datetime,
     exclude_booking_id: int | None = None,
+    target_village_id: int | None = None,
 ) -> tuple[list[Resource] | None, str | None]:
-    """Pick one available resource per required kind for [period_start, period_end).
+    """Pick the best-fit available resource per required kind for [period_start, period_end).
 
     Returns (resources, None) on success, or (None, missing_kind) if any kind has no free resource.
     """
     period = Range(period_start, period_end, bounds="[)")
+    target_village = db.get(Village, target_village_id) if target_village_id is not None else None
     chosen: list[Resource] = []
     chosen_ids: set[int] = set()
 
@@ -51,11 +155,18 @@ def find_free_resources(
         if chosen_ids:
             stmt = stmt.where(Resource.id.notin_(chosen_ids))
 
-        res = db.scalars(stmt).first()
-        if res is None:
+        candidates = list(db.scalars(stmt).all())
+        if not candidates:
             return None, kind
-        chosen.append(res)
-        chosen_ids.add(res.id)
+        best = _pick_best_fit(
+            db,
+            candidates,
+            period_start=period_start,
+            target_village=target_village,
+            exclude_booking_id=exclude_booking_id,
+        )
+        chosen.append(best)
+        chosen_ids.add(best.id)
 
     return chosen, None
 
