@@ -1,0 +1,12 @@
+.env
+backend/.env
+serviceAccount.json
+backend/serviceAccount.json
+backend/.venv/
+backend/uploads/
+.pytest_cache/
+node_modules/
+.next/
+.env*.local
+__pycache__/
+*.pyc
