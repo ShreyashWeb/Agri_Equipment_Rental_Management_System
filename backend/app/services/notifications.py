@@ -28,6 +28,19 @@ def booking_confirmation_hindi(farmer: Farmer, booking: Booking, service: Servic
     )
 
 
+def breakdown_delay_hindi(farmer: Farmer, booking: Booking, machine_name: str) -> str:
+    start_ist = to_ist(booking.start_at).strftime("%d-%m-%Y %H:%M")
+    return (
+        f"नमस्ते {farmer.name} जी, मशीन ({machine_name}) में खराबी आ गई है। "
+        f"आपकी बुकिंग #{booking.id} ({start_ist}) में देरी हो सकती है। नया समय जल्द बताया जाएगा।"
+    )
+
+
+def due_reminder_hindi(farmer: Farmer, bill_id: int, due_paise: int) -> str:
+    amount = _format_rupees(due_paise)
+    return f"नमस्ते {farmer.name} जी, आपका बिल #{bill_id} का बकाया {amount} है। कृपया भुगतान करें।"
+
+
 def queue_notification(
     db: Session,
     *,

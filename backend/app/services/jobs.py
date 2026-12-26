@@ -1,0 +1,372 @@
+"""Field job workflow: start -> complete -> confirm (auto-bill + engine_hours) -> manager stuck-time waiver."""
+from decimal import Decimal, ROUND_HALF_UP
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
+
+from app.errors import ApiError
+from app.models.booking import Booking, BookingResource
+from app.models.core import Farmer, Resource, Service, User
+from app.models.money import Bill, BillLine
+from app.models.work import Breakdown, DieselLog, JobRecord
+from app.services.audit import log_audit
+from app.services.notifications import breakdown_delay_hindi, queue_notification
+from app.services.pricing import round_paise
+from app.timeutil import now_utc
+
+
+def require_operator_booking(db: Session, booking_id: int, user: User) -> Booking:
+    """Verify the booking exists, is a field service, and is assigned to this operator."""
+    booking = db.scalar(
+        select(Booking)
+        .options(selectinload(Booking.reservations).selectinload(BookingResource.resource))
+        .where(Booking.id == booking_id)
+    )
+    if booking is None:
+        raise ApiError(404, "not_found", "Booking not found")
+    if booking.service == "small_tool":
+        raise ApiError(400, "bad_request", "Small tool rentals use /tools endpoints, not /jobs")
+
+    op_res = db.scalar(select(Resource).where(Resource.user_id == user.id))
+    assigned = op_res is not None and any(
+        r.active and r.resource_id == op_res.id for r in booking.reservations
+    )
+    if not assigned:
+        raise ApiError(403, "forbidden", "This job is not assigned to you")
+    return booking
+
+
+def start_job(db: Session, *, booking_id: int, meter_start: float, user: User) -> JobRecord:
+    booking = require_operator_booking(db, booking_id, user)
+    if booking.status != "confirmed":
+        raise ApiError(400, "bad_request", f"Cannot start a booking in status {booking.status!r}")
+    if db.scalar(select(JobRecord).where(JobRecord.booking_id == booking.id)) is not None:
+        raise ApiError(409, "conflict", "Job already started")
+
+    dec_start = Decimal(str(meter_start)).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+    job = JobRecord(
+        booking_id=booking.id,
+        operator_user_id=user.id,
+        meter_start=dec_start,
+    )
+    booking.status = "in_progress"
+    booking.updated_at = now_utc()
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+    return job
+
+
+def complete_job(
+    db: Session,
+    *,
+    booking_id: int,
+    meter_end: float,
+    acres_done: float | None,
+    stuck_minutes: int,
+    photo_url: str | None,
+    user: User,
+) -> JobRecord:
+    booking = require_operator_booking(db, booking_id, user)
+    if booking.status != "in_progress":
+        raise ApiError(400, "bad_request", "Job must be started before completing")
+
+    job = db.scalar(select(JobRecord).where(JobRecord.booking_id == booking.id))
+    if job is None:
+        raise ApiError(400, "bad_request", "Job has not been started")
+    if job.confirmed_at is not None:
+        raise ApiError(400, "bad_request", "Job is already confirmed")
+
+    dec_end = Decimal(str(meter_end)).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+    if dec_end < job.meter_start:
+        raise ApiError(400, "bad_request", "End meter reading cannot be below start meter")
+
+    service = db.get(Service, booking.service)
+    assert service is not None
+    dec_acres: Decimal | None = None
+    if service.unit == "acre":
+        if acres_done is None or acres_done <= 0:
+            raise ApiError(400, "bad_request", f"acres_done (> 0) is required for {service.code}")
+        dec_acres = Decimal(str(acres_done)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    elif acres_done is not None:
+        dec_acres = Decimal(str(acres_done)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+    job.meter_end = dec_end
+    job.acres_done = dec_acres
+    job.stuck_minutes = stuck_minutes
+    job.photo_url = photo_url
+    job.completed_at = now_utc()
+    db.commit()
+    db.refresh(job)
+    return job
+
+
+def confirm_job(db: Session, *, booking_id: int, farmer_name: str, user: User) -> dict:
+    booking = require_operator_booking(db, booking_id, user)
+    job = db.scalar(select(JobRecord).where(JobRecord.booking_id == booking.id))
+    if job is None or job.completed_at is None or job.meter_end is None:
+        raise ApiError(400, "bad_request", "Job must be completed before farmer confirmation")
+    if job.confirmed_at is not None:
+        raise ApiError(409, "conflict", "Job is already confirmed")
+
+    service = db.get(Service, booking.service)
+    assert service is not None
+
+    hours_worked = job.meter_end - job.meter_start
+    if service.unit == "hour":
+        total_paise = round_paise(hours_worked * Decimal(booking.rate_paise))
+        line = BillLine(
+            text=f"{service.name_en}, {hours_worked:.1f} hours",
+            qty=hours_worked,
+            unit="hour",
+            rate_paise=booking.rate_paise,
+            amount_paise=total_paise,
+            sort=0,
+        )
+    else:  # acre
+        assert job.acres_done is not None
+        total_paise = round_paise(job.acres_done * Decimal(booking.rate_paise))
+        line = BillLine(
+            text=f"{service.name_en}, {job.acres_done:.2f} acres",
+            qty=job.acres_done,
+            unit="acre",
+            rate_paise=booking.rate_paise,
+            amount_paise=total_paise,
+            sort=0,
+        )
+
+    confirmed_at = now_utc()
+    job.confirmed_at = confirmed_at
+    job.confirmed_by_name = farmer_name.strip()
+    booking.status = "completed"
+    booking.updated_at = confirmed_at
+
+    # Update engine_hours on the main powered machine (tractor or harvester)
+    for res_link in booking.reservations:
+        if res_link.active and res_link.resource.type in ("tractor", "harvester"):
+            res_link.resource.engine_hours = (res_link.resource.engine_hours + hours_worked).quantize(
+                Decimal("0.1"), rounding=ROUND_HALF_UP
+            )
+
+    bill = Bill(
+        farmer_id=booking.farmer_id,
+        booking_id=booking.id,
+        total_paise=total_paise,
+        paid_paise=0,
+        status="paid" if total_paise == 0 else "unpaid",
+    )
+    db.add(bill)
+    db.flush()
+    line.bill_id = bill.id
+    db.add(line)
+
+    db.commit()
+    return {
+        "booking_id": booking.id,
+        "status": booking.status,
+        "confirmed_at": confirmed_at,
+        "confirmed_by_name": job.confirmed_by_name,
+        "bill_id": bill.id,
+        "total_paise": bill.total_paise,
+    }
+
+
+def waive_stuck_time(
+    db: Session, *, booking_id: int, waive_minutes: int, reason: str, user: User
+) -> dict:
+    booking = db.get(Booking, booking_id)
+    if booking is None:
+        raise ApiError(404, "not_found", "Booking not found")
+    job = db.scalar(select(JobRecord).where(JobRecord.booking_id == booking.id))
+    if job is None or job.confirmed_at is None:
+        raise ApiError(400, "bad_request", "Job must be confirmed before waiving stuck time")
+    if job.stuck_minutes <= 0:
+        raise ApiError(400, "bad_request", "No stuck time recorded on this job")
+    if job.stuck_waived_minutes + waive_minutes > job.stuck_minutes:
+        raise ApiError(400, "bad_request", "Waived minutes cannot exceed recorded stuck_minutes")
+
+    bill = db.scalar(select(Bill).where(Bill.booking_id == booking.id).with_for_update())
+    if bill is None:
+        raise ApiError(404, "not_found", "Bill not found")
+
+    service = db.get(Service, booking.service)
+    assert service is not None
+    # Hourly services (rotavator) reduce the bill proportionally; acre services record a Rs 0 waiver line.
+    if service.unit == "hour":
+        waiver_paise = round_paise(Decimal(waive_minutes) / Decimal(60) * Decimal(booking.rate_paise))
+    else:
+        waiver_paise = 0
+
+    new_total = bill.total_paise - waiver_paise
+    if new_total < 0:
+        new_total = 0
+        waiver_paise = bill.total_paise
+    if new_total < bill.paid_paise:
+        raise ApiError(
+            400,
+            "bad_request",
+            "Bill already has payments above the new total; reverse excess payment first",
+        )
+
+    before = {"stuck_waived_minutes": job.stuck_waived_minutes, "bill_total_paise": bill.total_paise}
+
+    job.stuck_waived_minutes += waive_minutes
+    job.stuck_waived_by = user.id
+    job.stuck_waived_at = now_utc()
+
+    next_sort = len(bill.lines)
+    db.add(
+        BillLine(
+            bill_id=bill.id,
+            text=f"Stuck time waived ({waive_minutes} min): {reason.strip()}",
+            qty=Decimal(waive_minutes),
+            unit="min",
+            rate_paise=booking.rate_paise if service.unit == "hour" else 0,
+            amount_paise=-waiver_paise,
+            sort=next_sort,
+        )
+    )
+    bill.total_paise = new_total
+    bill.status = "paid" if bill.paid_paise == new_total else ("part_paid" if bill.paid_paise > 0 else "unpaid")
+
+    log_audit(
+        db,
+        action="stuck_time_waived",
+        entity="job_record",
+        entity_id=job.id,
+        user_id=user.id,
+        reason=reason.strip(),
+        before=before,
+        after={"stuck_waived_minutes": job.stuck_waived_minutes, "bill_total_paise": bill.total_paise},
+    )
+    db.commit()
+    return {
+        "booking_id": booking.id,
+        "stuck_minutes": job.stuck_minutes,
+        "stuck_waived_minutes": job.stuck_waived_minutes,
+        "bill_id": bill.id,
+        "new_total_paise": bill.total_paise,
+    }
+
+
+def record_diesel(
+    db: Session,
+    *,
+    resource_id: int,
+    booking_id: int | None,
+    litres: float,
+    amount_paise: int,
+    user: User,
+) -> DieselLog:
+    res = db.get(Resource, resource_id)
+    if res is None:
+        raise ApiError(404, "not_found", "Machine not found")
+    if res.type == "operator":
+        raise ApiError(400, "bad_request", "Diesel must be logged against a machine, not an operator")
+    if booking_id is not None:
+        if user.role == "operator":
+            require_operator_booking(db, booking_id, user)
+        elif db.get(Booking, booking_id) is None:
+            raise ApiError(404, "not_found", "Booking not found")
+
+    log = DieselLog(
+        resource_id=res.id,
+        booking_id=booking_id,
+        litres=Decimal(str(litres)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
+        amount_paise=amount_paise,
+        by_user=user.id,
+    )
+    db.add(log)
+    db.commit()
+    db.refresh(log)
+    return log
+
+
+def report_breakdown(
+    db: Session,
+    *,
+    resource_id: int,
+    booking_id: int | None,
+    note: str,
+    user: User,
+) -> dict:
+    res = db.get(Resource, resource_id)
+    if res is None:
+        raise ApiError(404, "not_found", "Machine not found")
+    if res.type == "operator":
+        raise ApiError(400, "bad_request", "Cannot report a breakdown on an operator")
+    if booking_id is not None:
+        if user.role == "operator":
+            require_operator_booking(db, booking_id, user)
+        elif db.get(Booking, booking_id) is None:
+            raise ApiError(404, "not_found", "Booking not found")
+
+    prev_status = res.status
+    res.status = "breakdown"
+
+    bd = Breakdown(
+        resource_id=res.id,
+        booking_id=booking_id,
+        note=note.strip(),
+        reported_by=user.id,
+    )
+    db.add(bd)
+    db.flush()
+
+    now = now_utc()
+    affected = db.scalars(
+        select(Booking)
+        .options(selectinload(Booking.farmer))
+        .where(
+            Booking.status.in_(("confirmed", "in_progress")),
+            Booking.end_at > now,
+            Booking.reservations.any(
+                (BookingResource.resource_id == res.id) & (BookingResource.active.is_(True))
+            ),
+        )
+        .order_by(Booking.start_at.asc())
+    ).all()
+
+    affected_out: list[dict] = []
+    for b in affected:
+        farmer: Farmer = b.farmer
+        body = breakdown_delay_hindi(farmer, b, res.name)
+        notif = queue_notification(
+            db,
+            kind="breakdown_delay",
+            farmer=farmer,
+            booking_id=b.id,
+            body=body,
+            template="breakdown_delay",
+        )
+        affected_out.append(
+            {
+                "booking_id": b.id,
+                "farmer_id": farmer.id,
+                "farmer_name": farmer.name,
+                "phone": farmer.phone,
+                "start_at": b.start_at,
+                "notification_status": notif.status,
+            }
+        )
+
+    log_audit(
+        db,
+        action="breakdown_reported",
+        entity="resource",
+        entity_id=res.id,
+        user_id=user.id,
+        reason=note.strip(),
+        before={"status": prev_status},
+        after={"status": res.status, "breakdown_id": bd.id, "affected_count": len(affected_out)},
+    )
+    db.commit()
+    db.refresh(bd)
+    return {
+        "id": bd.id,
+        "resource_id": res.id,
+        "resource_name": res.name,
+        "note": bd.note,
+        "reported_at": bd.reported_at,
+        "affected_bookings": affected_out,
+    }
