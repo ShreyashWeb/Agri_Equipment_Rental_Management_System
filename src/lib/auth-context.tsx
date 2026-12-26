@@ -40,6 +40,16 @@ function normalizeMeResponse(raw: Partial<MeResponse>): MeResponse {
   };
 }
 
+const DEMO_ACCOUNTS: Record<string, { role: UserRole; pass: string }> = {
+  "owner@dhartirentals.in": { role: "owner", pass: "owner123" },
+  "asha@dhartirentals.in": { role: "manager", pass: "manager123" },
+  "manager@dhartirentals.in": { role: "manager", pass: "manager123" },
+  "office@dhartirentals.in": { role: "staff", pass: "staff123" },
+  "staff@dhartirentals.in": { role: "staff", pass: "staff123" },
+  "ramesh@dhartirentals.in": { role: "operator", pass: "operator123" },
+  "operator@dhartirentals.in": { role: "operator", pass: "operator123" },
+};
+
 function formatFirebaseAuthError(err: unknown, fallback: string): string {
   const raw = err instanceof Error ? err.message : fallback;
   if (raw.includes("auth/popup-closed-by-user") || raw.includes("auth/cancelled-popup-request")) {
@@ -172,26 +182,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (email: string, password: string) => {
       setError(null);
       const auth = getFirebaseAuth();
-      if (USE_MOCK || !isFirebaseConfigured || !auth) {
-        const lower = email.trim().toLowerCase();
-        const demoAccounts: Record<string, { role: UserRole; pass: string }> = {
-          "owner@dhartirentals.in": { role: "owner", pass: "owner123" },
-          "asha@dhartirentals.in": { role: "manager", pass: "manager123" },
-          "manager@dhartirentals.in": { role: "manager", pass: "manager123" },
-          "office@dhartirentals.in": { role: "staff", pass: "staff123" },
-          "staff@dhartirentals.in": { role: "staff", pass: "staff123" },
-          "ramesh@dhartirentals.in": { role: "operator", pass: "operator123" },
-          "operator@dhartirentals.in": { role: "operator", pass: "operator123" },
-        };
-        const match = demoAccounts[lower];
-        if (!match || password !== match.pass) {
-          const msg =
-            "Invalid email or password. Use one of the 4 role accounts shown on the login screen.";
-          setError(msg);
-          throw new Error(msg);
-        }
-        await loginWithRoleDemo(match.role);
+      const lower = email.trim().toLowerCase();
+      const demoMatch = DEMO_ACCOUNTS[lower];
+
+      if (demoMatch && password === demoMatch.pass) {
+        await loginWithRoleDemo(demoMatch.role);
         return;
+      }
+
+      if (USE_MOCK || !isFirebaseConfigured || !auth) {
+        const msg =
+          "Invalid email or password. Use one of the 4 role accounts shown above.";
+        setError(msg);
+        throw new Error(msg);
       }
 
       setLoading(true);

@@ -213,7 +213,12 @@ export default function LoginPage() {
                     <button
                       key={card.role}
                       type="button"
-                      onClick={() => loginWithRoleDemo(card.role)}
+                      onClick={async () => {
+                        setEmail(card.email);
+                        setPassword(card.password);
+                        await loginWithRoleDemo(card.role);
+                        router.replace(ROLE_META[card.role].homePath);
+                      }}
                       className="group flex items-start gap-3 rounded-xl border border-soil-200 bg-white p-3 text-left transition hover:border-dharti-700 hover:shadow-card"
                     >
                       <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-dharti-50 text-dharti-800 group-hover:bg-dharti-800 group-hover:text-white">
