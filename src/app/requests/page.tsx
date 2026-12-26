@@ -180,7 +180,9 @@ export default function RequestsPage() {
       ) : (
         <div className="space-y-4">
           {filtered.map((t) => {
-            const meta = CRM_STAGE_META[t.status];
+            const meta = CRM_STAGE_META[t.status] ?? CRM_STAGE_META.request_in_progress;
+            const payMeta = BILL_STATUS_META[t.payment_status] ?? BILL_STATUS_META.unpaid;
+            const svcMeta = SERVICE_META[t.service] ?? SERVICE_META.seed_drill;
             const SourceIcon =
               t.source === "whatsapp"
                 ? MessageSquare
@@ -196,12 +198,12 @@ export default function RequestsPage() {
                         {t.id}
                       </span>
                       <Badge className={meta.className}>{meta.label}</Badge>
-                      <Badge className={SERVICE_META[t.service].color}>
-                        {SERVICE_META[t.service].shortLabel}
+                      <Badge className={svcMeta.color}>
+                        {svcMeta.shortLabel}
                       </Badge>
                       {/* Separate payment status badge */}
-                      <Badge className={BILL_STATUS_META[t.payment_status].className}>
-                        Pay: {BILL_STATUS_META[t.payment_status].label}
+                      <Badge className={payMeta.className}>
+                        Pay: {payMeta.label}
                       </Badge>
                     </div>
 

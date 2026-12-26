@@ -5,8 +5,9 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.auth.deps import require
 from app.db import get_db
-from app.models.booking import Booking
+from app.models.booking import Booking, BookingResource
 from app.models.core import Farmer, Resource, User
+from app.models.money import Bill
 from app.models.work import Breakdown, JobRecord, SparePart, ToolRental
 from app.timeutil import ist_iso, now_utc
 
@@ -155,6 +156,15 @@ def list_tool_rentals(
     return out
 
 
+_BOOKING_TO_CRM = {
+    "pending": "registration_initiated",
+    "confirmed": "request_in_progress",
+    "in_progress": "request_in_progress",
+    "completed": "completed",
+    "cancelled": "cancelled",
+}
+
+
 @router.get("/bookings")
 def list_bookings(
     status: str | None = Query(default=None),
@@ -163,33 +173,67 @@ def list_bookings(
 ) -> list[dict]:
     stmt = (
         select(Booking)
-        .options(selectinload(Booking.farmer).selectinload(Farmer.village), selectinload(Booking.field))
+        .options(
+            selectinload(Booking.farmer).selectinload(Farmer.village),
+            selectinload(Booking.field),
+            selectinload(Booking.reservations).selectinload(BookingResource.resource),
+        )
         .order_by(Booking.requested_at.desc())
         .limit(100)
     )
     if status and status != "all":
-        stmt = stmt.where(Booking.status == status)
+        if status == "registration_initiated":
+            stmt = stmt.where(Booking.status == "pending")
+        elif status == "request_in_progress":
+            stmt = stmt.where(Booking.status.in_(("confirmed", "in_progress")))
+        else:
+            stmt = stmt.where(Booking.status == status)
     rows = db.scalars(stmt).all()
-    return [
+    booking_ids = [b.id for b in rows]
+    bills_by_booking = (
         {
-            "id": f"BK-{b.id}",
-            "booking_id": b.id,
-            "farmer_id": b.farmer_id,
-            "farmer_name": b.farmer.name,
-            "farmer_phone": b.farmer.phone,
-            "village": b.farmer.village.name if b.farmer.village else "",
-            "field_label": b.field.label if b.field else None,
-            "area_acres": float(b.field.area_acres) if b.field else None,
-            "crop": b.field.crop if b.field else None,
-            "service": b.service,
-            "status": b.status,
-            "start_at": ist_iso(b.start_at),
-            "end_at": ist_iso(b.end_at),
-            "estimate_paise": b.estimate_paise,
-            "created_at": ist_iso(b.created_at),
+            bill.booking_id: bill
+            for bill in db.scalars(select(Bill).where(Bill.booking_id.in_(booking_ids))).all()
         }
-        for b in rows
-    ]
+        if booking_ids
+        else {}
+    )
+    out: list[dict] = []
+    for b in rows:
+        bill = bills_by_booking.get(b.id)
+        active_res = [r.resource for r in b.reservations if r.active]
+        machine = next((r.name for r in active_res if r.type in ("tractor", "harvester", "tool")), None)
+        operator = next((r.name for r in active_res if r.type == "operator"), None)
+        out.append(
+            {
+                "id": f"BK-{b.id}",
+                "booking_id": b.id,
+                "status": _BOOKING_TO_CRM.get(b.status, "request_in_progress"),
+                "payment_status": bill.status if bill else "unpaid",
+                "source": "whatsapp" if b.channel == "whatsapp" else "phone",
+                "service": b.service,
+                "requested_date": ist_iso(b.start_at)[:10],
+                "start_at": ist_iso(b.start_at),
+                "end_at": ist_iso(b.end_at),
+                "estimate_paise": b.estimate_paise,
+                "created_at": ist_iso(b.created_at),
+                "farmer": {
+                    "id": b.farmer.id,
+                    "name": b.farmer.name,
+                    "phone": b.farmer.phone,
+                    "village": b.farmer.village.name if b.farmer.village else "",
+                },
+                "field": {
+                    "id": b.field.id if b.field else 0,
+                    "label": b.field.label if b.field else (b.tool_kind or "Tool Rental"),
+                    "area_acres": float(b.field.area_acres) if b.field else 0,
+                    "crop": (b.field.crop or "—") if b.field else "—",
+                },
+                "assigned_machine": machine,
+                "assigned_operator": operator,
+            }
+        )
+    return out
 
 
 @router.get("/admin/pending-users")
