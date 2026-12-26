@@ -13,9 +13,10 @@ def create_app() -> FastAPI:
     settings = get_settings()
     app = FastAPI(title="Dharti Agri Rentals API", version="0.1.0")
 
+    origins = list(dict.fromkeys([settings.frontend_origin, "http://localhost:3000", "http://127.0.0.1:3000"]))
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=[settings.frontend_origin],  # only the frontend origin
+        allow_origins=origins,
         allow_credentials=False,
         allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type"],
