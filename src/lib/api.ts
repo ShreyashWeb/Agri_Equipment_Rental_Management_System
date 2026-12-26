@@ -574,13 +574,13 @@ export const api = {
 
       // Build simple timeline blocks per assigned resource name
       const resMap = new Map<string, ScheduleResponse["resources"][number]>();
-      items.forEach((it, i) => {
+      items.forEach((it) => {
         const startH = new Date(it.start_at).getHours() + new Date(it.start_at).getMinutes() / 60;
         const endH = new Date(it.end_at).getHours() + new Date(it.end_at).getMinutes() / 60;
         for (const rName of it.resources ?? []) {
           if (!resMap.has(rName)) {
             resMap.set(rName, {
-              resource_id: i + 1,
+              resource_id: resMap.size + 1,
               resource_name: rName,
               resource_type: rName.toLowerCase().includes("harvester")
                 ? "harvester"
