@@ -37,7 +37,7 @@ export default function DashboardPage() {
     try {
       const [dash, jobList, maint, pending] = await Promise.all([
         api.getDashboard(r),
-        api.getOperatorJobs(),
+        user?.role === "owner" ? Promise.resolve([]) : api.getOperatorJobs().catch(() => []),
         api.getMaintenanceData(),
         user?.role === "owner" ? api.getPendingUsers().catch(() => []) : Promise.resolve([]),
       ]);
