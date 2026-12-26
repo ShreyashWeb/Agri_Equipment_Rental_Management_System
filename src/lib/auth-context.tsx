@@ -21,7 +21,6 @@ interface AuthContextValue {
   loginWithEmail: (email: string, password: string) => Promise<void>;
   loginWithGoogle: () => Promise<void>;
   logout: () => Promise<void>;
-  switchDemoRole: (role: UserRole) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -98,24 +97,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const switchDemoRole = useCallback(async (role: UserRole) => {
-    await loginWithRoleDemo(role);
-  }, [loginWithRoleDemo]);
-
   const loginWithEmail = useCallback(async (email: string, password: string) => {
     setError(null);
     const auth = getFirebaseAuth();
     if (USE_MOCK || !isFirebaseConfigured || !auth) {
-      // Friendly email->role hint in mock mode
-      const lower = email.toLowerCase();
-      const inferred: UserRole = lower.includes("owner")
-        ? "owner"
-        : lower.includes("operator") || lower.includes("ramesh")
-        ? "operator"
-        : lower.includes("staff") || lower.includes("office")
-        ? "staff"
-        : "manager";
-      await loginWithRoleDemo(inferred);
+      const lower = email.trim().toLowerCase();
+      const demoAccounts: Record<string, { role: UserRole; pass: string }> = {
+        "owner@dhartirentals.in": { role: "owner", pass: "owner123" },
+        "asha@dhartirentals.in": { role: "manager", pass: "manager123" },
+        "manager@dhartirentals.in": { role: "manager", pass: "manager123" },
+        "office@dhartirentals.in": { role: "staff", pass: "staff123" },
+        "staff@dhartirentals.in": { role: "staff", pass: "staff123" },
+        "ramesh@dhartirentals.in": { role: "operator", pass: "operator123" },
+        "operator@dhartirentals.in": { role: "operator", pass: "operator123" },
+      };
+      const match = demoAccounts[lower];
+      if (!match || password !== match.pass) {
+        const msg = "Invalid email or password. Use one of the 4 role accounts shown on the login screen.";
+        setError(msg);
+        throw new Error(msg);
+      }
+      await loginWithRoleDemo(match.role);
       return;
     }
     setLoading(true);
@@ -168,7 +170,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loginWithEmail,
         loginWithGoogle,
         logout,
-        switchDemoRole,
       }}
     >
       {children}

@@ -21,6 +21,8 @@ const ROLE_CARDS: {
   role: UserRole;
   title: string;
   name: string;
+  email: string;
+  password: string;
   icon: React.ComponentType<{ className?: string }>;
   highlight: string;
 }[] = [
@@ -28,29 +30,37 @@ const ROLE_CARDS: {
     role: "owner",
     title: "Owner",
     name: "Mahesh Patidar",
+    email: "owner@dhartirentals.in",
+    password: "owner123",
     icon: BarChart3,
-    highlight: "Revenue, machine profitability, subsidy & dues",
+    highlight: "Revenue, machine work, maintenance & dues only",
   },
   {
     role: "manager",
     title: "Manager",
     name: "Asha Verma",
+    email: "asha@dhartirentals.in",
+    password: "manager123",
     icon: ShieldCheck,
-    highlight: "Full operations, queue, bookings, diesel & bills",
+    highlight: "Requests, bookings, calendar, diesel & bills",
   },
   {
     role: "staff",
     title: "Office Staff",
     name: "Vikas Solanki",
+    email: "office@dhartirentals.in",
+    password: "staff123",
     icon: ClipboardList,
-    highlight: "Bookings, farmers, small tools & payments",
+    highlight: "Bookings, farmers, small tools & payments (no profit dashboard)",
   },
   {
     role: "operator",
     title: "Operator (Phone)",
     name: "Ramesh Yadav",
+    email: "ramesh@dhartirentals.in",
+    password: "operator123",
     icon: Tractor,
-    highlight: "हिंदी लेबल • Start/end meter, photo & farmer confirm",
+    highlight: "हिंदी लेबल • Own jobs only, meter, photo & diesel",
   },
 ];
 
@@ -157,10 +167,10 @@ export default function LoginPage() {
             <div className="rounded-2xl border border-harvest-200 bg-harvest-50 p-4">
               <div className="mb-3 flex items-center justify-between">
                 <span className="text-xs font-bold uppercase tracking-wide text-harvest-800">
-                  Quick Demo Login (Mock API Mode)
+                  Separate Role Logins (Role-Isolated Access)
                 </span>
                 <span className="rounded-full bg-harvest-200/70 px-2 py-0.5 text-[10px] font-bold text-harvest-900">
-                  1-Click
+                  Click to Sign In
                 </span>
               </div>
               <div className="grid gap-2.5 sm:grid-cols-2">
@@ -181,6 +191,9 @@ export default function LoginPage() {
                         <p className="text-[11px] font-medium text-dharti-800">{card.name}</p>
                         <p className="mt-0.5 text-[11px] leading-snug text-soil-500">
                           {card.highlight}
+                        </p>
+                        <p className="mt-1 font-mono text-[10px] text-soil-400">
+                          {card.email} / {card.password}
                         </p>
                       </div>
                     </button>

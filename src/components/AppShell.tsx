@@ -53,7 +53,7 @@ export function AppShell({
   children: React.ReactNode;
   allowedRoles?: UserRole[];
 }) {
-  const { user, loading, isDemoMode, logout, switchDemoRole } = useAuth();
+  const { user, loading, isDemoMode, logout } = useAuth();
   const { lang, toggleLang } = useLanguage();
   const pathname = usePathname();
   const router = useRouter();
@@ -114,34 +114,6 @@ export function AppShell({
         </nav>
 
         <div className="border-t border-white/10 p-4">
-          {isDemoMode && (
-            <div className="mb-3 rounded-xl bg-white/10 p-2.5">
-              <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-dharti-200">
-                Demo Role Switcher
-              </p>
-              <div className="grid grid-cols-2 gap-1">
-                {(["owner", "manager", "staff", "operator"] as UserRole[]).map((role) => (
-                  <button
-                    key={role}
-                    type="button"
-                    onClick={async () => {
-                      await switchDemoRole(role);
-                      router.push(ROLE_META[role].homePath);
-                    }}
-                    className={cn(
-                      "rounded-lg px-2 py-1 text-[11px] font-semibold capitalize transition",
-                      user.role === role
-                        ? "bg-harvest-500 text-dharti-900"
-                        : "bg-white/10 text-dharti-100 hover:bg-white/20"
-                    )}
-                  >
-                    {role}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
           <div className="mb-3 flex items-center justify-between">
             <span className="text-[11px] text-dharti-200">{user.scope}</span>
             <button
@@ -163,10 +135,11 @@ export function AppShell({
                 await logout();
                 router.replace("/login");
               }}
-              className="rounded-lg p-2 text-dharti-200 transition hover:bg-white/10 hover:text-white"
-              title="Sign out"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-2.5 py-1.5 text-xs font-semibold text-dharti-100 transition hover:bg-white/20 hover:text-white"
+              title="Sign out to switch account"
             >
-              <LogOut className="h-4 w-4" />
+              <LogOut className="h-3.5 w-3.5" />
+              <span>Logout</span>
             </button>
           </div>
         </div>
@@ -193,33 +166,17 @@ export function AppShell({
           >
             {lang === "hi" ? "EN" : "हिंदी"}
           </button>
-          {isDemoMode && (
-            <select
-              value={user.role}
-              onChange={async (e) => {
-                const next = e.target.value as UserRole;
-                await switchDemoRole(next);
-                router.push(ROLE_META[next].homePath);
-              }}
-              className="rounded-lg border border-soil-200 bg-soil-50 px-2 py-1.5 text-xs font-semibold text-soil-800"
-              aria-label="Switch demo role"
-            >
-              <option value="owner">Owner</option>
-              <option value="manager">Manager</option>
-              <option value="staff">Staff</option>
-              <option value="operator">Operator</option>
-            </select>
-          )}
           <button
             type="button"
             onClick={async () => {
               await logout();
               router.replace("/login");
             }}
-            className="rounded-lg border border-soil-200 p-1.5 text-soil-600"
+            className="inline-flex items-center gap-1 rounded-lg border border-soil-200 px-2.5 py-1.5 text-xs font-semibold text-soil-700"
             aria-label="Sign out"
           >
-            <LogOut className="h-4 w-4" />
+            <LogOut className="h-3.5 w-3.5" />
+            <span>Logout</span>
           </button>
         </div>
       </header>

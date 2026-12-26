@@ -71,6 +71,11 @@ export default function SchedulePage() {
   };
 
   const canReorder = user?.role === "manager" || user?.role === "staff";
+  const isOperator = user?.role === "operator";
+  const visibleQueue =
+    data && isOperator
+      ? data.queue.filter((item) => item.operator_name === user?.name)
+      : data?.queue ?? [];
 
   return (
     <AppShell allowedRoles={["manager", "staff", "operator"]}>
@@ -191,7 +196,7 @@ export default function SchedulePage() {
                 </div>
               </div>
               <div className="space-y-3">
-                {data.queue.map((item) => (
+                {visibleQueue.map((item) => (
                   <div
                     key={item.booking_id}
                     className="flex flex-col gap-3 rounded-xl border border-soil-200/80 bg-white p-4 sm:flex-row sm:items-center sm:justify-between"
@@ -230,14 +235,16 @@ export default function SchedulePage() {
                     </div>
 
                     <div className="flex items-center gap-3">
-                      <div className="text-right">
-                        <p className="text-sm font-bold text-dharti-800">
-                          {formatINR(item.estimate_paise)}
-                        </p>
-                        {item.is_group && (
-                          <p className="text-[10px] font-semibold text-harvest-700">Group rate</p>
-                        )}
-                      </div>
+                      {!isOperator && (
+                        <div className="text-right">
+                          <p className="text-sm font-bold text-dharti-800">
+                            {formatINR(item.estimate_paise)}
+                          </p>
+                          {item.is_group && (
+                            <p className="text-[10px] font-semibold text-harvest-700">Group rate</p>
+                          )}
+                        </div>
+                      )}
                       {canReorder && (
                         <button
                           type="button"
