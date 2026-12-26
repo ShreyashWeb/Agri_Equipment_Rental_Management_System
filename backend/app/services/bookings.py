@@ -19,6 +19,7 @@ from app.services.availability import (
     find_free_resources_explained,
     find_next_free_slot,
 )
+from app.services.jobs import make_confirm_token
 from app.services.notifications import booking_confirmation_hindi, queue_notification
 from app.services.pricing import compute_booking_plan
 from app.timeutil import IST, ist_iso, now_utc
@@ -431,6 +432,7 @@ def get_schedule(db: Session, *, target_date: date, user: User) -> dict:
             "priority": b.priority,
             "requested_at": b.requested_at,
             "resources": [r.resource.name for r in b.reservations if r.active],
+            "confirm_token": make_confirm_token(b.id),
         }
         for b in bookings
     ]

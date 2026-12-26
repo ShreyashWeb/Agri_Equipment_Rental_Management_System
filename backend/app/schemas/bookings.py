@@ -91,6 +91,7 @@ class ScheduleItemOut(BaseModel):
     priority: int
     requested_at: IstDatetime
     resources: list[str]
+    confirm_token: str | None = None
 
 
 class QueueItemOut(BaseModel):

@@ -589,10 +589,10 @@ export default function OperatorPage() {
                     Full job record →
                   </Link>
                   <Link
-                    href="/confirm/demo-bk-1001"
+                    href={`/confirm/${job.confirm_token || "demo-bk-1001"}`}
                     className="inline-flex items-center gap-1 text-soil-600 hover:text-dharti-800 hover:underline"
                   >
-                    <ExternalLink className="h-3.5 w-3.5" /> Farmer SMS link
+                    <ExternalLink className="h-3.5 w-3.5" /> Farmer WhatsApp/SMS link
                   </Link>
                 </div>
               </div>

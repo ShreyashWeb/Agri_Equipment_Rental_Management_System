@@ -217,3 +217,66 @@ def test_partner_revenue_split_with_diesel_deduction_and_handover_proof(client, 
     assert ps["partner_payout_paise"] == 124000
     assert ps["platform_commission_paise"] == 31000
     assert ps["verified_proof_jobs"] == 1
+
+
+def test_public_whatsapp_confirm_link_dispute_and_confirm_without_login(client, db, auth_as):
+    tractor = make_resource(db, "tractor")
+    tractor.engine_hours = Decimal("100.0")
+    make_resource(db, "implement", "seed_drill")
+    op_res = make_resource(db, "operator")
+    op_user = op_res.user
+
+    farmer, field = make_farmer_with_field(db)
+    farmer.village.travel_minutes = 0
+    staff = make_user(db, role="staff")
+    db.flush()
+
+    slot = datetime.combine(to_ist(now_utc()).date(), time(10, 0), tzinfo=IST).isoformat()
+    b_res = client.post(
+        "/api/v1/bookings",
+        json={"farmer_id": farmer.id, "field_id": field.id, "service": "seed_drill", "start_at": slot},
+        headers=auth_as(staff),
+    )
+    assert b_res.status_code == 201
+    bid = b_res.json()["id"]
+
+    assert (
+        client.post(f"/api/v1/jobs/{bid}/start", json={"meter_start": 100.0}, headers=auth_as(op_user)).status_code
+        == 200
+    )
+
+    comp = client.post(
+        f"/api/v1/jobs/{bid}/complete",
+        json={"meter_end": 102.5, "acres_done": 3.0, "stuck_minutes": 0},
+        headers=auth_as(op_user),
+    )
+    assert comp.status_code == 200
+    token = comp.json()["confirm_token"]
+    assert token and token.startswith(f"bk-{bid}-")
+    assert comp.json()["confirm_url"].endswith(f"/confirm/{token}")
+
+    # Tampered token rejected (no login needed)
+    assert client.get(f"/api/v1/jobs/confirm/bk-{bid}-0000000000000000").status_code == 404
+
+    # Farmer opens public link with NO Authorization header
+    pub = client.get(f"/api/v1/jobs/confirm/{token}")
+    assert pub.status_code == 200
+    assert pub.json()["farmer_name"] == farmer.name
+    assert pub.json()["backend_bill_paise"] == 270000
+    assert pub.json()["confirmed"] is False
+
+    # Farmer can raise a dispute first -> recorded for manager
+    disp = client.post(
+        f"/api/v1/jobs/confirm/{token}",
+        json={"action": "dispute", "note": "Check meter reading"},
+    )
+    assert disp.status_code == 200
+    assert disp.json()["dispute_note"] == "Check meter reading"
+    assert disp.json()["confirmed"] is False
+
+    # Farmer taps Confirm Work -> locks bill & adds 2.5h to tractor engine_hours
+    ok = client.post(f"/api/v1/jobs/confirm/{token}", json={"action": "confirm"})
+    assert ok.status_code == 200
+    assert ok.json()["confirmed"] is True
+    db.refresh(tractor)
+    assert tractor.engine_hours == Decimal("102.5")

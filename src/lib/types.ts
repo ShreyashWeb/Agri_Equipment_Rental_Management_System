@@ -260,6 +260,7 @@ export interface ScheduleItem {
   priority_note?: string;
   estimate_paise: number;
   is_group?: boolean;
+  confirm_token?: string;
 }
 
 export interface ResourceTimelineBlock {
@@ -319,6 +320,7 @@ export interface JobRecord {
   farmer_confirmed?: boolean;
   bill_id?: number;
   diesel_liters?: number;
+  confirm_token?: string;
 }
 
 export interface StartJobRequest {

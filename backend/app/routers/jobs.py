@@ -14,10 +14,21 @@ from app.schemas.work import (
     JobLocationOut,
     JobStartIn,
     JobStartOut,
+    PublicConfirmActionIn,
+    PublicConfirmOut,
     WaiveStuckIn,
     WaiveStuckOut,
 )
-from app.services.jobs import complete_job, confirm_job, record_operator_location, start_job, waive_stuck_time
+from app.services.jobs import (
+    complete_job,
+    confirm_job,
+    get_public_confirm_details,
+    make_confirm_url,
+    record_operator_location,
+    start_job,
+    submit_public_confirmation,
+    waive_stuck_time,
+)
 
 router = APIRouter(tags=["jobs"])
 
@@ -84,6 +95,7 @@ def post_job_complete(
         user=user,
     )
     assert job.meter_end is not None and job.completed_at is not None
+    token, confirm_url = make_confirm_url(job.booking_id)
     return JobCompleteOut(
         booking_id=job.booking_id,
         meter_start=float(job.meter_start),
@@ -94,7 +106,30 @@ def post_job_complete(
         stuck_waived_minutes=job.stuck_waived_minutes,
         photo_url=job.photo_url,
         completed_at=job.completed_at,
+        confirm_token=token,
+        confirm_url=confirm_url,
     )
+
+
+@router.get("/jobs/confirm/{token}", response_model=PublicConfirmOut)
+def get_public_job_confirm(
+    token: str,
+    db: Session = Depends(get_db),
+) -> PublicConfirmOut:
+    """Public no-login endpoint for farmers opening their WhatsApp/SMS confirmation link."""
+    res = get_public_confirm_details(db, token=token)
+    return PublicConfirmOut(**res)
+
+
+@router.post("/jobs/confirm/{token}", response_model=PublicConfirmOut)
+def post_public_job_confirm(
+    token: str,
+    body: PublicConfirmActionIn,
+    db: Session = Depends(get_db),
+) -> PublicConfirmOut:
+    """Public no-login endpoint for farmers to confirm completed work or raise a dispute."""
+    res = submit_public_confirmation(db, token=token, action=body.action, note=body.note)
+    return PublicConfirmOut(**res)
 
 
 @router.post("/jobs/{booking_id}/confirm", response_model=JobConfirmOut)

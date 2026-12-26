@@ -515,6 +515,7 @@ export const api = {
           travel_minutes?: number;
           priority?: number;
           resources?: string[];
+          confirm_token?: string | null;
         }[];
         waiting_queue?: {
           booking_id: number;
@@ -553,6 +554,7 @@ export const api = {
           operator_id: 0,
           operator_name: (it.resources ?? []).slice(-1)[0] ?? "Operator",
           estimate_paise: 0,
+          confirm_token: it.confirm_token ?? undefined,
         })),
         ...waiting.map((w, idx) => ({
           booking_id: w.booking_id,
@@ -680,6 +682,7 @@ export const api = {
         operator_name: q.operator_name,
         scheduled_at: q.start_at,
         status: q.status === "in_progress" ? "in_progress" : q.status === "completed" ? "completed" : "confirmed",
+        confirm_token: q.confirm_token,
       }));
     }
     await delay(140);

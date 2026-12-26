@@ -1,12 +1,16 @@
 """Field job workflow: start -> complete -> confirm (auto-bill + engine_hours) -> manager stuck-time waiver."""
 from decimal import Decimal, ROUND_HALF_UP
+import hashlib
+import hmac
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
+from app.config import get_settings
 from app.errors import ApiError
 from app.models.booking import Booking, BookingResource
+from app.models.activity import InboxItem
 from app.models.core import Farmer, Field, Resource, Service, User, Village
 from app.models.money import Bill, BillLine
 from app.models.work import Breakdown, DieselLog, JobRecord
@@ -15,7 +19,37 @@ from app.services.availability import find_free_resources_explained
 from app.services.notifications import breakdown_delay_hindi, queue_notification
 from app.services.pricing import round_paise
 from app.services.travel import haversine_km
-from app.timeutil import now_utc
+from app.timeutil import now_utc, to_ist
+
+
+def _confirm_secret() -> bytes:
+    s = get_settings()
+    key = s.whatsapp_app_secret or s.database_url or "dharti-confirm-dev-secret"
+    return key.encode("utf-8")
+
+
+def make_confirm_token(booking_id: int) -> str:
+    """Create a deterministic, unguessable HMAC-SHA256 token for public farmer confirmation."""
+    sig = hmac.new(_confirm_secret(), f"confirm:{booking_id}".encode("utf-8"), hashlib.sha256).hexdigest()[:16]
+    return f"bk-{booking_id}-{sig}"
+
+
+def verify_confirm_token(token: str) -> int:
+    """Verify a public farmer confirmation token and return its booking_id."""
+    parts = token.strip().split("-")
+    if len(parts) != 3 or parts[0] != "bk" or not parts[1].isdigit():
+        raise ApiError(404, "not_found", "Confirmation link is invalid or expired")
+    booking_id = int(parts[1])
+    expected = make_confirm_token(booking_id)
+    if not hmac.compare_digest(token.strip(), expected):
+        raise ApiError(404, "not_found", "Confirmation link is invalid or expired")
+    return booking_id
+
+
+def make_confirm_url(booking_id: int) -> tuple[str, str]:
+    token = make_confirm_token(booking_id)
+    base = get_settings().frontend_origin.rstrip("/")
+    return token, f"{base}/confirm/{token}"
 
 
 def require_operator_booking(db: Session, booking_id: int, user: User) -> Booking:
@@ -182,22 +216,46 @@ def complete_job(
     job.stuck_minutes = stuck_minutes
     job.photo_url = photo_url
     job.completed_at = now_utc()
+
+    # Queue Hindi WhatsApp confirmation link to the farmer's own phone
+    farmer = db.get(Farmer, booking.farmer_id)
+    token, confirm_url = make_confirm_url(booking.id)
+    if farmer is not None:
+        hours_worked = float(dec_end - job.meter_start)
+        work_summary = (
+            f"{float(dec_acres):.2f} एकड़" if dec_acres is not None else f"{hours_worked:.1f} घंटे"
+        )
+        body = (
+            f"नमस्ते {farmer.name}, आपकी बुकिंग #{booking.id} ({service.name_hi}) का काम पूरा हो गया है "
+            f"({work_summary})। कृपया विवरण जांचें और पुष्टि करें:\n{confirm_url}\n— धरती एग्री रेंटल्स"
+        )
+        queue_notification(
+            db,
+            kind="booking_changed",
+            farmer=farmer,
+            booking_id=booking.id,
+            body=body,
+            template="job_confirm_link",
+        )
+        # Best-effort live WhatsApp send when configured (never blocks job completion)
+        if farmer.whatsapp_number and get_settings().whatsapp_token:
+            try:
+                from app.chat.whatsapp import send_whatsapp_text
+
+                send_whatsapp_text(farmer.whatsapp_number, body)
+            except Exception:
+                pass
+
     db.commit()
     db.refresh(job)
     return job
 
 
-def confirm_job(db: Session, *, booking_id: int, farmer_name: str, user: User) -> dict:
-    booking = require_operator_booking(db, booking_id, user)
-    job = db.scalar(select(JobRecord).where(JobRecord.booking_id == booking.id))
-    if job is None or job.completed_at is None or job.meter_end is None:
-        raise ApiError(400, "bad_request", "Job must be completed before farmer confirmation")
-    if job.confirmed_at is not None:
-        raise ApiError(409, "conflict", "Job is already confirmed")
-
+def _finalize_confirmation(db: Session, *, booking: Booking, job: JobRecord, farmer_name: str) -> dict:
     service = db.get(Service, booking.service)
     assert service is not None
 
+    assert job.meter_end is not None
     hours_worked = job.meter_end - job.meter_start
     if service.unit == "hour":
         total_paise = round_paise(hours_worked * Decimal(booking.rate_paise))
@@ -255,6 +313,151 @@ def confirm_job(db: Session, *, booking_id: int, farmer_name: str, user: User) -
         "bill_id": bill.id,
         "total_paise": bill.total_paise,
     }
+
+
+def confirm_job(db: Session, *, booking_id: int, farmer_name: str, user: User) -> dict:
+    booking = require_operator_booking(db, booking_id, user)
+    job = db.scalar(select(JobRecord).where(JobRecord.booking_id == booking.id))
+    if job is None or job.completed_at is None or job.meter_end is None:
+        raise ApiError(400, "bad_request", "Job must be completed before farmer confirmation")
+    if job.confirmed_at is not None:
+        raise ApiError(409, "conflict", "Job is already confirmed")
+    return _finalize_confirmation(db, booking=booking, job=job, farmer_name=farmer_name)
+
+
+def _build_public_confirm_out(db: Session, *, booking: Booking, token: str, dispute_note: str | None = None) -> dict:
+    farmer = db.scalar(select(Farmer).options(selectinload(Farmer.village)).where(Farmer.id == booking.farmer_id))
+    field = db.scalar(select(Field).options(selectinload(Field.village)).where(Field.id == booking.field_id)) if booking.field_id else None
+    job = db.scalar(select(JobRecord).where(JobRecord.booking_id == booking.id))
+    bill = db.scalar(select(Bill).where(Bill.booking_id == booking.id))
+    service = db.get(Service, booking.service)
+
+    machine_name = "Tractor"
+    operator_name = "Operator"
+    for r in booking.reservations:
+        if not r.active:
+            continue
+        if r.resource.type in ("tractor", "harvester", "tool"):
+            machine_name = r.resource.name
+        elif r.resource.type == "operator":
+            operator_name = r.resource.name
+
+    start_meter = float(job.meter_start) if job is not None else 0.0
+    end_meter = float(job.meter_end) if (job is not None and job.meter_end is not None) else start_meter
+    acres_covered = (
+        float(job.acres_done)
+        if (job is not None and job.acres_done is not None)
+        else float(booking.acres_planned or (field.area_acres if field else 0))
+    )
+
+    if bill is not None:
+        bill_paise = bill.total_paise
+    elif job is not None and job.meter_end is not None and service is not None:
+        if service.unit == "hour":
+            bill_paise = round_paise((job.meter_end - job.meter_start) * Decimal(booking.rate_paise))
+        elif job.acres_done is not None:
+            bill_paise = round_paise(job.acres_done * Decimal(booking.rate_paise))
+        else:
+            bill_paise = booking.estimate_paise
+    else:
+        bill_paise = booking.estimate_paise
+
+    if dispute_note is None:
+        latest_dispute = db.scalar(
+            select(InboxItem)
+            .where(InboxItem.farmer_id == booking.farmer_id, InboxItem.text.like(f"DISPUTE on Booking #{booking.id}:%"))
+            .order_by(InboxItem.created_at.desc())
+            .limit(1)
+        )
+        if latest_dispute and latest_dispute.text:
+            dispute_note = latest_dispute.text.split(":", 1)[-1].strip()
+
+    village_name = (
+        field.village.name
+        if (field is not None and field.village is not None)
+        else (farmer.village.name if (farmer is not None and farmer.village is not None) else "Indore")
+    )
+
+    return {
+        "token": token,
+        "booking_id": f"BK-{booking.id}",
+        "farmer_name": farmer.name if farmer else "Farmer",
+        "village": village_name,
+        "field_label": field.label if field else "Field",
+        "area_acres": float(field.area_acres) if field else float(booking.acres_planned or 0),
+        "crop": (field.crop if field and field.crop else "Crop"),
+        "service": booking.service,
+        "machine_name": machine_name,
+        "operator_name": operator_name,
+        "job_date": to_ist(booking.start_at).date().isoformat(),
+        "start_meter": start_meter,
+        "end_meter": end_meter,
+        "acres_covered": acres_covered,
+        "stuck_minutes": job.stuck_minutes if job else 0,
+        "photo_captured": bool(job and (job.photo_url or job.start_photo_url)),
+        "backend_bill_paise": bill_paise,
+        "confirmed": bool(job and job.confirmed_at is not None),
+        "dispute_note": dispute_note,
+    }
+
+
+def get_public_confirm_details(db: Session, *, token: str) -> dict:
+    booking_id = verify_confirm_token(token)
+    booking = db.scalar(
+        select(Booking)
+        .options(selectinload(Booking.reservations).selectinload(BookingResource.resource))
+        .where(Booking.id == booking_id)
+    )
+    if booking is None:
+        raise ApiError(404, "not_found", "Booking not found")
+    return _build_public_confirm_out(db, booking=booking, token=token)
+
+
+def submit_public_confirmation(
+    db: Session, *, token: str, action: str, note: str | None = None
+) -> dict:
+    booking_id = verify_confirm_token(token)
+    booking = db.scalar(
+        select(Booking)
+        .options(selectinload(Booking.reservations).selectinload(BookingResource.resource))
+        .where(Booking.id == booking_id)
+    )
+    if booking is None:
+        raise ApiError(404, "not_found", "Booking not found")
+    farmer = db.get(Farmer, booking.farmer_id)
+    farmer_name = farmer.name if farmer else "Farmer"
+
+    if action == "confirm":
+        job = db.scalar(select(JobRecord).where(JobRecord.booking_id == booking.id))
+        if job is None or job.completed_at is None or job.meter_end is None:
+            raise ApiError(400, "bad_request", "Operator has not completed this job yet")
+        if job.confirmed_at is None:
+            _finalize_confirmation(db, booking=booking, job=job, farmer_name=farmer_name)
+        return _build_public_confirm_out(db, booking=booking, token=token, dispute_note=None)
+
+    # action == "dispute"
+    clean_note = (note or "Farmer requested meter/area check").strip()
+    db.add(
+        InboxItem(
+            kind="chat_handover",
+            farmer_id=booking.farmer_id,
+            phone=farmer.phone if farmer else None,
+            text=f"DISPUTE on Booking #{booking.id}: {clean_note}",
+            status="open",
+        )
+    )
+    log_audit(
+        db,
+        action="farmer_job_disputed",
+        entity="booking",
+        entity_id=booking.id,
+        user_id=None,
+        reason=clean_note,
+        before={"status": booking.status},
+        after={"dispute_note": clean_note},
+    )
+    db.commit()
+    return _build_public_confirm_out(db, booking=booking, token=token, dispute_note=clean_note)
 
 
 def waive_stuck_time(

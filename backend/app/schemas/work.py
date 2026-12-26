@@ -66,6 +66,35 @@ class JobCompleteOut(BaseModel):
     stuck_waived_minutes: int
     photo_url: str | None = None
     completed_at: IstDatetime
+    confirm_token: str | None = None
+    confirm_url: str | None = None
+
+
+class PublicConfirmActionIn(BaseModel):
+    action: Literal["confirm", "dispute"]
+    note: str | None = PydField(default=None, max_length=500)
+
+
+class PublicConfirmOut(BaseModel):
+    token: str
+    booking_id: str
+    farmer_name: str
+    village: str
+    field_label: str
+    area_acres: float
+    crop: str
+    service: str
+    machine_name: str
+    operator_name: str
+    job_date: str
+    start_meter: float
+    end_meter: float
+    acres_covered: float
+    stuck_minutes: int
+    photo_captured: bool
+    backend_bill_paise: int
+    confirmed: bool
+    dispute_note: str | None = None
 
 
 class JobConfirmIn(BaseModel):
