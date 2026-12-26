@@ -635,11 +635,33 @@ export const api = {
     };
   },
 
-  // Operator jobs list (derived from GET /schedule)
+  // Operator jobs list (derived from GET /schedule for today + tomorrow in IST)
   async getOperatorJobs(): Promise<JobRecord[]> {
     if (!shouldUseMock()) {
-      const sched = await api.getSchedule(new Date().toISOString().slice(0, 10));
-      return (sched.queue ?? []).map((q) => ({
+      const fmtIst = (d: Date) =>
+        new Intl.DateTimeFormat("en-CA", {
+          timeZone: "Asia/Kolkata",
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+        }).format(d);
+      const now = new Date();
+      const todayStr = fmtIst(now);
+      const tomorrowStr = fmtIst(new Date(now.getTime() + 86400000));
+
+      const [todaySched, tomorrowSched] = await Promise.all([
+        api.getSchedule(todayStr),
+        api.getSchedule(tomorrowStr),
+      ]);
+
+      const seen = new Set<number>();
+      const combined = [...(todaySched.queue ?? []), ...(tomorrowSched.queue ?? [])].filter((q) => {
+        if (seen.has(q.booking_id)) return false;
+        seen.add(q.booking_id);
+        return true;
+      });
+
+      return combined.map((q) => ({
         booking_id: q.booking_id,
         farmer_name: q.farmer_name,
         farmer_phone: q.farmer_phone,
@@ -663,10 +685,29 @@ export const api = {
   // POST /jobs/{booking_id}/start
   async startJob(bookingId: number, payload: StartJobRequest): Promise<JobRecord> {
     if (!shouldUseMock()) {
-      return request<JobRecord>(`/jobs/${bookingId}/start`, {
-        method: "POST",
-        body: JSON.stringify(payload),
-      });
+      const res = await request<{ booking_id: number; status: string; meter_start: number }>(
+        `/jobs/${bookingId}/start`,
+        {
+          method: "POST",
+          body: JSON.stringify({ meter_start: payload.start_meter }),
+        }
+      );
+      return {
+        booking_id: res.booking_id,
+        farmer_name: "",
+        farmer_phone: "",
+        village: "",
+        village_hi: "",
+        field_label: "",
+        area_acres: 0,
+        crop: "",
+        service: "seed_drill",
+        tractor_name: "",
+        operator_name: "",
+        scheduled_at: new Date().toISOString(),
+        status: "in_progress",
+        start_meter: res.meter_start,
+      };
     }
     await delay(200);
     const job = mockState.jobs.find((j) => j.booking_id === bookingId);
@@ -679,10 +720,42 @@ export const api = {
   // POST /jobs/{booking_id}/complete
   async completeJob(bookingId: number, payload: CompleteJobRequest): Promise<JobRecord> {
     if (!shouldUseMock()) {
-      return request<JobRecord>(`/jobs/${bookingId}/complete`, {
+      const res = await request<{
+        booking_id: number;
+        meter_start: number;
+        meter_end: number;
+        acres_done?: number | null;
+        stuck_minutes: number;
+        photo_url?: string | null;
+      }>(`/jobs/${bookingId}/complete`, {
         method: "POST",
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          meter_end: payload.end_meter,
+          acres_done: payload.acres_covered,
+          stuck_minutes: payload.stuck_minutes ?? 0,
+          photo_url: payload.photo_preview_url || null,
+        }),
       });
+      return {
+        booking_id: res.booking_id,
+        farmer_name: "",
+        farmer_phone: "",
+        village: "",
+        village_hi: "",
+        field_label: "",
+        area_acres: res.acres_done ?? 0,
+        crop: "",
+        service: "seed_drill",
+        tractor_name: "",
+        operator_name: "",
+        scheduled_at: new Date().toISOString(),
+        status: "awaiting_confirm",
+        start_meter: res.meter_start,
+        end_meter: res.meter_end,
+        acres_covered: res.acres_done ?? payload.acres_covered,
+        stuck_minutes: res.stuck_minutes,
+        photo_url: res.photo_url ?? undefined,
+      };
     }
     await delay(220);
     const job = mockState.jobs.find((j) => j.booking_id === bookingId);
@@ -696,11 +769,55 @@ export const api = {
   },
 
   // POST /jobs/{booking_id}/confirm
-  async confirmJob(bookingId: number): Promise<{ job: JobRecord; bill: Bill }> {
+  async confirmJob(bookingId: number, farmerName = "Farmer"): Promise<{ job: JobRecord; bill: Bill }> {
     if (!shouldUseMock()) {
-      return request<{ job: JobRecord; bill: Bill }>(`/jobs/${bookingId}/confirm`, {
+      const res = await request<{
+        booking_id: number;
+        status: string;
+        confirmed_by_name: string;
+        bill_id: number;
+        total_paise: number;
+      }>(`/jobs/${bookingId}/confirm`, {
         method: "POST",
+        body: JSON.stringify({ farmer_name: farmerName }),
       });
+      const bill: Bill = {
+        id: res.bill_id,
+        booking_id: bookingId,
+        farmer_id: 0,
+        farmer: res.confirmed_by_name,
+        farmer_phone: "",
+        village: "",
+        date: new Date().toISOString().slice(0, 10),
+        service: "seed_drill",
+        lines: [],
+        total_paise: res.total_paise,
+        paid_paise: 0,
+        due_paise: res.total_paise,
+        status: "unpaid",
+        payments: [],
+        gst_note: "No GST (agricultural machinery hire)",
+      };
+      return {
+        job: {
+          booking_id: bookingId,
+          farmer_name: res.confirmed_by_name,
+          farmer_phone: "",
+          village: "",
+          village_hi: "",
+          field_label: "",
+          area_acres: 0,
+          crop: "",
+          service: "seed_drill",
+          tractor_name: "",
+          operator_name: "",
+          scheduled_at: new Date().toISOString(),
+          status: "completed",
+          farmer_confirmed: true,
+          bill_id: res.bill_id,
+        },
+        bill,
+      };
     }
     await delay(240);
     const job = mockState.jobs.find((j) => j.booking_id === bookingId);
@@ -750,10 +867,16 @@ export const api = {
   // POST /diesel
   async logDiesel(payload: DieselEntryRequest): Promise<{ ok: boolean }> {
     if (!shouldUseMock()) {
-      return request<{ ok: boolean }>("/diesel", {
+      await request("/diesel", {
         method: "POST",
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          resource_id: payload.resource_id,
+          booking_id: payload.booking_id ?? null,
+          litres: payload.liters,
+          amount_paise: payload.cost_paise ?? Math.round(payload.liters * 9500),
+        }),
       });
+      return { ok: true };
     }
     await delay(180);
     if (payload.booking_id) {
@@ -766,10 +889,33 @@ export const api = {
   // POST /breakdowns
   async reportBreakdown(payload: BreakdownRequest): Promise<MaintenanceAlert> {
     if (!shouldUseMock()) {
-      return request<MaintenanceAlert>("/breakdowns", {
+      const res = await request<{
+        id: number;
+        resource_id: number;
+        resource_name: string;
+        note: string;
+        reported_at: string;
+        affected_bookings?: unknown[];
+      }>("/breakdowns", {
         method: "POST",
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          resource_id: payload.resource_id,
+          booking_id: payload.booking_id ?? null,
+          note: payload.issue,
+        }),
       });
+      return {
+        id: res.id,
+        resource_id: res.resource_id,
+        resource_name: res.resource_name,
+        kind: "breakdown",
+        severity: payload.severity === "critical" ? "critical" : "warning",
+        title: res.note,
+        detail: `${(res.affected_bookings ?? []).length} waiting farmer(s) notified.`,
+        waiting_farmers: (res.affected_bookings ?? []).length,
+        reported_at: res.reported_at,
+        resolved: false,
+      };
     }
     await delay(200);
     const res = mockState.resources.find((r) => r.id === payload.resource_id);
