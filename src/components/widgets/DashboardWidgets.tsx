@@ -25,6 +25,8 @@ import {
   Tractor,
   TrendingDown,
   TrendingUp,
+  UserCheck,
+  UserX,
   Wallet,
   Wrench,
 } from "lucide-react";
@@ -35,6 +37,7 @@ import type {
   DashboardResponse,
   JobRecord,
   MaintenanceAlert,
+  PendingUser,
   PermissionKey,
   SparePart,
 } from "@/lib/types";
@@ -43,11 +46,15 @@ export interface DashboardWidgetDef {
   id: string;
   permission: PermissionKey;
   title: string;
+  ownerOnly?: boolean;
   render: (props: {
     data: DashboardResponse;
     jobs: JobRecord[];
     alerts: MaintenanceAlert[];
     spares: SparePart[];
+    pendingUsers: PendingUser[];
+    onApproveUser: (id: string) => void;
+    onRejectUser: (id: string) => void;
   }) => React.ReactNode;
 }
 
@@ -634,8 +641,102 @@ function MaintenanceRequirementsWidget({
   );
 }
 
+function PendingUsersWidget({
+  pendingUsers,
+  onApproveUser,
+  onRejectUser,
+}: {
+  pendingUsers: PendingUser[];
+  onApproveUser: (id: string) => void;
+  onRejectUser: (id: string) => void;
+}) {
+  const { t } = useLanguage();
+
+  return (
+    <div className="card p-5">
+      <div className="mb-4 flex items-center justify-between gap-2">
+        <div>
+          <h2 className="text-base font-bold text-soil-900">
+            {t("Pending users", "स्वीकृति के लिए लंबित उपयोगकर्ता")}
+          </h2>
+          <p className="text-xs text-soil-500">
+            {t(
+              "Approve or reject new sign-ups and Google accounts before granting access",
+              "एक्सेस देने से पहले नए साइन-अप और Google खातों को स्वीकार या अस्वीकार करें"
+            )}
+          </p>
+        </div>
+        <Badge className="border-harvest-200 bg-harvest-100 text-harvest-800">
+          {pendingUsers.length} {t("pending", "लंबित")}
+        </Badge>
+      </div>
+
+      {pendingUsers.length === 0 ? (
+        <p className="rounded-xl bg-dharti-50 px-4 py-3 text-sm font-medium text-dharti-800">
+          {t("No pending user requests right now.", "अभी कोई लंबित अनुरोध नहीं है।")}
+        </p>
+      ) : (
+        <div className="space-y-2.5">
+          {pendingUsers.map((u) => (
+            <div
+              key={u.id}
+              className="flex flex-col gap-3 rounded-xl border border-soil-200/80 bg-soil-50/70 p-3.5 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="font-bold text-soil-900">{u.name}</p>
+                  <Badge className="border-sky-200 bg-sky-100 text-sky-800 capitalize">
+                    {u.requested_role === "staff" ? "Office staff" : u.requested_role}
+                  </Badge>
+                  <Badge className="border-soil-200 bg-white text-soil-600 uppercase">
+                    {u.provider}
+                  </Badge>
+                </div>
+                <p className="mt-0.5 text-xs text-soil-600">
+                  {u.email} {u.phone ? `• ${u.phone}` : ""}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onApproveUser(u.id)}
+                  className="btn-primary px-3 py-2 text-xs"
+                >
+                  <UserCheck className="h-3.5 w-3.5" />
+                  {t("Approve", "स्वीकार करें")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onRejectUser(u.id)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50"
+                >
+                  <UserX className="h-3.5 w-3.5" />
+                  {t("Reject", "अस्वीकार करें")}
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // Single dashboard widget registry (matches Frontend Design Doc Section 3)
 export const DASHBOARD_WIDGETS: DashboardWidgetDef[] = [
+  {
+    id: "pendingUsers",
+    permission: "view_reports",
+    ownerOnly: true,
+    title: "PendingUsers",
+    render: ({ pendingUsers, onApproveUser, onRejectUser }) => (
+      <PendingUsersWidget
+        pendingUsers={pendingUsers}
+        onApproveUser={onApproveUser}
+        onRejectUser={onRejectUser}
+      />
+    ),
+  },
   {
     id: "fleet",
     permission: "view_reports",

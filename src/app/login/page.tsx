@@ -1,28 +1,39 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  BarChart3,
   CheckCircle2,
-  ChevronDown,
+  ClipboardList,
   Eye,
   EyeOff,
   Languages,
   Loader2,
+  ShieldCheck,
   Sprout,
+  Tractor,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { useLanguage } from "@/lib/i18n";
-import { ROLE_META } from "@/lib/format";
+import { cn, ROLE_META } from "@/lib/format";
 import type { UserRole } from "@/lib/types";
 
-const SHOW_DEMO_ACCOUNTS = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
+const IS_DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
 
-const DEMO_ROLES: { role: UserRole; en: string; hi: string }[] = [
-  { role: "owner", en: "Owner", hi: "मालिक" },
-  { role: "manager", en: "Manager", hi: "मैनेजर" },
-  { role: "staff", en: "Office staff", hi: "ऑफिस स्टाफ" },
-  { role: "operator", en: "Operator", hi: "ऑपरेटर" },
+const ROLE_OPTIONS: {
+  role: UserRole;
+  en: string;
+  hi: string;
+  demoEmail: string;
+  demoPass: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  { role: "owner", en: "Owner", hi: "मालिक", demoEmail: "owner@dhartirentals.in", demoPass: "owner123", icon: BarChart3 },
+  { role: "manager", en: "Manager", hi: "मैनेजर", demoEmail: "asha@dhartirentals.in", demoPass: "manager123", icon: ShieldCheck },
+  { role: "staff", en: "Office staff", hi: "ऑफिस स्टाफ", demoEmail: "office@dhartirentals.in", demoPass: "staff123", icon: ClipboardList },
+  { role: "operator", en: "Operator", hi: "ऑपरेटर", demoEmail: "ramesh@dhartirentals.in", demoPass: "operator123", icon: Tractor },
 ];
 
 function translateAuthError(raw: string | null, lang: "en" | "hi"): string | null {
@@ -32,6 +43,18 @@ function translateAuthError(raw: string | null, lang: "en" | "hi"): string | nul
   const lower = raw.toLowerCase();
   if (lower.includes("cancel") || lower.includes("popup")) {
     return "Google साइन-इन रद्द हो गया। कृपया फिर से प्रयास करें।";
+  }
+  if (lower.includes("not registered as owner")) {
+    return "यह खाता मालिक (Owner) के रूप में पंजीकृत नहीं है।";
+  }
+  if (lower.includes("not registered as manager")) {
+    return "यह खाता मैनेजर (Manager) के रूप में पंजीकृत नहीं है।";
+  }
+  if (lower.includes("not registered as office staff")) {
+    return "यह खाता ऑफिस स्टाफ के रूप में पंजीकृत नहीं है।";
+  }
+  if (lower.includes("not registered as operator")) {
+    return "यह खाता ऑपरेटर (Operator) के रूप में पंजीकृत नहीं है।";
   }
   if (lower.includes("not registered")) {
     return "खाता पंजीकृत नहीं है — कृपया ऑफिस से संपर्क करें।";
@@ -46,30 +69,44 @@ function translateAuthError(raw: string | null, lang: "en" | "hi"): string | nul
 }
 
 export default function LoginPage() {
-  const { user, loginWithEmail, loginWithGoogle, loginWithRoleDemo, error } = useAuth();
+  const { user, loginWithEmail, loginWithGoogle, error, clearError } = useAuth();
   const { lang, toggleLang, t } = useLanguage();
   const router = useRouter();
 
+  const [selectedRole, setSelectedRole] = useState<UserRole>("manager");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
-  const [demoOpen, setDemoOpen] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
   useEffect(() => {
     if (user) {
-      router.replace(ROLE_META[user.role].homePath);
+      router.replace(user.status === "pending" ? "/dashboard" : ROLE_META[user.role].homePath);
     }
   }, [user, router]);
+
+  const activeRoleMeta = ROLE_OPTIONS.find((r) => r.role === selectedRole) ?? ROLE_OPTIONS[1];
+  const roleLabel = lang === "hi" ? activeRoleMeta.hi : activeRoleMeta.en;
+
+  const handleSelectRole = (item: (typeof ROLE_OPTIONS)[number]) => {
+    setSelectedRole(item.role);
+    setLocalError(null);
+    clearError();
+    if (IS_DEMO_MODE) {
+      setEmail(item.demoEmail);
+      setPassword(item.demoPass);
+    }
+  };
 
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLocalError(null);
+    clearError();
     setSubmitting(true);
     try {
-      await loginWithEmail(email, password);
+      await loginWithEmail(email, password, selectedRole);
     } catch (err) {
       setLocalError(
         err instanceof Error ? err.message : "Incorrect email or password."
@@ -81,11 +118,14 @@ export default function LoginPage() {
 
   const handleGoogle = async () => {
     setLocalError(null);
+    clearError();
     setGoogleSubmitting(true);
     try {
-      await loginWithGoogle();
+      await loginWithGoogle(selectedRole);
     } catch (err) {
-      setLocalError(err instanceof Error ? err.message : "Google sign-in failed.");
+      setLocalError(
+        err instanceof Error ? err.message : "Google sign-in was cancelled. Please try again."
+      );
     } finally {
       setGoogleSubmitting(false);
     }
@@ -96,7 +136,7 @@ export default function LoginPage() {
   return (
     <div className="flex min-h-screen flex-col bg-soil-50 lg:grid lg:grid-cols-10">
       {/* Mobile Header (360px): compact logo + name only */}
-      <header className="flex items-center justify-between bg-dharti-900 px-4 py-3.5 text-white lg:hidden">
+      <header className="flex items-center justify-between bg-dharti-900 px-4 py-3 text-white lg:hidden">
         <div className="flex items-center gap-2.5">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-harvest-500 text-dharti-900">
             <Sprout className="h-5 w-5 stroke-[2.2]" />
@@ -109,7 +149,6 @@ export default function LoginPage() {
 
       {/* Desktop Brand Panel (~40% width) */}
       <aside className="relative hidden overflow-hidden bg-dharti-900 p-10 text-white lg:col-span-4 lg:flex lg:flex-col lg:justify-between">
-        {/* Subtle field furrow lines SVG background */}
         <svg
           className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.14]"
           viewBox="0 0 400 768"
@@ -174,31 +213,56 @@ export default function LoginPage() {
       </aside>
 
       {/* Sign-in Column (~60% width on desktop, first on mobile) */}
-      <main className="flex flex-1 items-center justify-center px-4 py-6 sm:px-8 lg:col-span-6 lg:py-8">
-        <div className="w-full max-w-md space-y-5">
-          {/* 1. Heading "Sign in" + Hindi/English toggle */}
+      <main className="flex flex-1 items-center justify-center px-4 py-4 sm:px-8 lg:col-span-6 lg:py-4">
+        <div className="w-full max-w-md space-y-3.5">
+          {/* Heading "Sign in" + Hindi/English toggle */}
           <div className="flex items-center justify-between gap-3">
-            <h2 className="text-2xl font-bold tracking-tight text-soil-900 sm:text-3xl">
+            <h2 className="text-2xl font-bold tracking-tight text-soil-900">
               {t("Sign in", "साइन इन")}
             </h2>
             <button
               type="button"
               onClick={toggleLang}
-              className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-soil-300 bg-white px-4 text-base font-semibold text-dharti-900 transition hover:bg-soil-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-dharti-700"
-              aria-label={t("Switch to Hindi", "Switch to English")}
+              className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-soil-300 bg-white px-3.5 text-base font-semibold text-dharti-900 transition hover:bg-soil-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-dharti-700"
             >
               <Languages className="h-5 w-5 text-dharti-800" />
               <span>{lang === "hi" ? "English" : "हिंदी"}</span>
             </button>
           </div>
 
-          <div className="card space-y-4 p-5 sm:p-6">
-            {/* 2. Email, Password (show/hide), full-width "Sign in" button */}
-            <form onSubmit={handleEmailSubmit} className="space-y-4">
+          <div className="card space-y-3.5 p-4 sm:p-5">
+            {/* 1. 2x2 Selectable Role Cards (icon + name only) */}
+            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={t("Select role", "भूमिका चुनें")}>
+              {ROLE_OPTIONS.map((item) => {
+                const Icon = item.icon;
+                const active = selectedRole === item.role;
+                return (
+                  <button
+                    key={item.role}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => handleSelectRole(item)}
+                    className={cn(
+                      "flex min-h-[48px] items-center gap-2.5 rounded-xl border px-3 text-left text-base font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-dharti-700",
+                      active
+                        ? "border-dharti-800 bg-dharti-50 text-dharti-900 ring-2 ring-dharti-800/20"
+                        : "border-soil-200 bg-white text-soil-800 hover:border-soil-300 hover:bg-soil-50"
+                    )}
+                  >
+                    <Icon className={cn("h-5 w-5 shrink-0", active ? "text-dharti-800" : "text-soil-500")} />
+                    <span className="truncate">{lang === "hi" ? item.hi : item.en}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* 2. Email, Password (show/hide), "Sign in as <role>" */}
+            <form onSubmit={handleEmailSubmit} className="space-y-3">
               <div>
                 <label
                   htmlFor="login-email"
-                  className="mb-1.5 block text-base font-semibold text-soil-800"
+                  className="mb-1 block text-base font-semibold text-soil-800"
                 >
                   {t("Email", "ईमेल")}
                 </label>
@@ -209,7 +273,11 @@ export default function LoginPage() {
                   autoComplete="email"
                   required
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    setLocalError(null);
+                    clearError();
+                  }}
                   placeholder="name@company.com"
                   className="min-h-[48px] w-full rounded-xl border border-soil-300 bg-white px-3.5 text-base text-soil-900 placeholder:text-soil-400 focus:border-dharti-800 focus:outline-none focus:ring-2 focus:ring-dharti-700/25"
                 />
@@ -218,7 +286,7 @@ export default function LoginPage() {
               <div>
                 <label
                   htmlFor="login-password"
-                  className="mb-1.5 block text-base font-semibold text-soil-800"
+                  className="mb-1 block text-base font-semibold text-soil-800"
                 >
                   {t("Password", "पासवर्ड")}
                 </label>
@@ -230,7 +298,11 @@ export default function LoginPage() {
                     autoComplete="current-password"
                     required
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      setLocalError(null);
+                      clearError();
+                    }}
                     placeholder="••••••••"
                     className="min-h-[48px] w-full rounded-xl border border-soil-300 bg-white pl-3.5 pr-12 text-base text-soil-900 placeholder:text-soil-400 focus:border-dharti-800 focus:outline-none focus:ring-2 focus:ring-dharti-700/25"
                   />
@@ -260,7 +332,11 @@ export default function LoginPage() {
                     <span>{t("Signing in...", "साइन इन हो रहा है...")}</span>
                   </>
                 ) : (
-                  <span>{t("Sign in", "साइन इन")}</span>
+                  <span>
+                    {lang === "hi"
+                      ? `${roleLabel} के रूप में साइन इन करें`
+                      : `Sign in as ${roleLabel}`}
+                  </span>
                 )}
               </button>
             </form>
@@ -317,43 +393,18 @@ export default function LoginPage() {
                   : t("Continue with Google", "Google से जारी रखें")}
               </span>
             </button>
-          </div>
 
-          {/* 4. Collapsed "Try a demo account" (only when NEXT_PUBLIC_DEMO_MODE=true) */}
-          {SHOW_DEMO_ACCOUNTS && (
-            <div className="rounded-2xl border border-soil-200 bg-white">
-              <button
-                type="button"
-                aria-expanded={demoOpen}
-                onClick={() => setDemoOpen((prev) => !prev)}
-                className="flex min-h-[48px] w-full items-center justify-between px-4 text-base font-semibold text-soil-800 hover:bg-soil-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-dharti-700"
+            {/* 4. New user? Sign up */}
+            <p className="text-center text-base text-soil-700">
+              {t("New user?", "नए उपयोगकर्ता?")}{" "}
+              <Link
+                href="/signup"
+                className="font-bold text-dharti-800 underline hover:text-dharti-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-dharti-700"
               >
-                <span>{t("Try a demo account", "डेमो खाता आज़माएं")}</span>
-                <ChevronDown
-                  className={`h-5 w-5 text-soil-500 transition-transform ${
-                    demoOpen ? "rotate-180" : ""
-                  }`}
-                />
-              </button>
-              {demoOpen && (
-                <div className="grid grid-cols-2 gap-2 border-t border-soil-200 p-3">
-                  {DEMO_ROLES.map((item) => (
-                    <button
-                      key={item.role}
-                      type="button"
-                      onClick={async () => {
-                        await loginWithRoleDemo(item.role);
-                        router.replace(ROLE_META[item.role].homePath);
-                      }}
-                      className="min-h-[48px] rounded-xl border border-soil-200 bg-soil-50 px-3 text-base font-semibold text-soil-900 transition hover:border-dharti-700 hover:bg-dharti-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-dharti-700"
-                    >
-                      {lang === "hi" ? item.hi : item.en}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+                {t("Sign up", "साइन अप करें")}
+              </Link>
+            </p>
+          </div>
         </div>
       </main>
     </div>

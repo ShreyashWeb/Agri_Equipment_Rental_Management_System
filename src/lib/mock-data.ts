@@ -10,6 +10,7 @@ import type {
   MaintenanceAlert,
   MeResponse,
   OperatorPayroll,
+  PendingUser,
   Resource,
   ScheduleResponse,
   SparePart,
@@ -60,6 +61,29 @@ export const DEMO_USERS: Record<UserRole, MeResponse> = {
     phone: "9826011004",
   },
 };
+
+export const INITIAL_PENDING_USERS: PendingUser[] = [
+  {
+    id: "PU-101",
+    name: "Deepak Patidar",
+    phone: "9826055112",
+    email: "deepak.patidar@gmail.com",
+    requested_role: "operator",
+    provider: "google",
+    status: "pending",
+    created_at: "2027-06-20T09:15:00+05:30",
+  },
+  {
+    id: "PU-102",
+    name: "Pooja Solanki",
+    phone: "9826055198",
+    email: "pooja.office@dhartirentals.in",
+    requested_role: "staff",
+    provider: "email",
+    status: "pending",
+    created_at: "2027-06-20T10:05:00+05:30",
+  },
+];
 
 export const INITIAL_CRM_TICKETS: CrmBookingTicket[] = [
   {

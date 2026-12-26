@@ -14,6 +14,7 @@ import type {
   DashboardResponse,
   JobRecord,
   MaintenanceAlert,
+  PendingUser,
   SparePart,
 } from "@/lib/types";
 
@@ -25,6 +26,7 @@ export default function DashboardPage() {
   const [jobs, setJobs] = useState<JobRecord[]>([]);
   const [alerts, setAlerts] = useState<MaintenanceAlert[]>([]);
   const [spares, setSpares] = useState<SparePart[]>([]);
+  const [pendingUsers, setPendingUsers] = useState<PendingUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -33,15 +35,17 @@ export default function DashboardPage() {
     setLoading(true);
     setError(null);
     try {
-      const [dash, jobList, maint] = await Promise.all([
+      const [dash, jobList, maint, pending] = await Promise.all([
         api.getDashboard(r),
         api.getOperatorJobs(),
         api.getMaintenanceData(),
+        user?.role === "owner" ? api.getPendingUsers().catch(() => []) : Promise.resolve([]),
       ]);
       setData(dash);
       setJobs(jobList);
       setAlerts(maint.alerts);
       setSpares(maint.spares);
+      setPendingUsers(pending);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load dashboard");
     } finally {
@@ -51,11 +55,26 @@ export default function DashboardPage() {
 
   useEffect(() => {
     load(range);
-  }, [range]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [range, user?.role]);
+
+  const handleApproveUser = async (id: string) => {
+    await api.approvePendingUser(id);
+    setPendingUsers((prev) => prev.filter((u) => u.id !== id));
+    setToast(t("User approved and activated.", "उपयोगकर्ता स्वीकृत हो गया।"));
+  };
+
+  const handleRejectUser = async (id: string) => {
+    await api.rejectPendingUser(id);
+    setPendingUsers((prev) => prev.filter((u) => u.id !== id));
+    setToast(t("User request rejected.", "अनुरोध अस्वीकार किया गया।"));
+  };
 
   // Single dashboard: permissions decide which widget cards appear.
-  const visibleWidgets = DASHBOARD_WIDGETS.filter((w) =>
-    user?.permissions?.includes(w.permission)
+  const visibleWidgets = DASHBOARD_WIDGETS.filter(
+    (w) =>
+      user?.permissions?.includes(w.permission) &&
+      (!w.ownerOnly || user?.role === "owner")
   );
 
   const exportCsv = () => {
@@ -157,7 +176,17 @@ export default function DashboardPage() {
           </div>
 
           {visibleWidgets.map((widget) => (
-            <div key={widget.id}>{widget.render({ data, jobs, alerts, spares })}</div>
+            <div key={widget.id}>
+              {widget.render({
+                data,
+                jobs,
+                alerts,
+                spares,
+                pendingUsers,
+                onApproveUser: handleApproveUser,
+                onRejectUser: handleRejectUser,
+              })}
+            </div>
           ))}
         </div>
       )}

@@ -70,6 +70,42 @@ export function AppShell({
 
   if (!user) return null;
 
+  if (user.status === "pending") {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-soil-50 p-6">
+        <div className="card max-w-md p-8 text-center">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-harvest-100 text-harvest-700">
+            <Sprout className="h-6 w-6" />
+          </div>
+          <h1 className="text-xl font-bold text-soil-900">
+            {t("Your account is waiting for approval.", "आपका खाता स्वीकृति की प्रतीक्षा में है।")}
+          </h1>
+          <div className="mt-6 flex justify-center gap-3">
+            <button
+              type="button"
+              onClick={toggleLang}
+              className="btn-secondary min-h-[48px]"
+            >
+              <Languages className="h-4 w-4" />
+              {lang === "hi" ? "English" : "हिंदी"}
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                await logout();
+                router.replace("/login");
+              }}
+              className="btn-primary min-h-[48px]"
+            >
+              <LogOut className="h-4 w-4" />
+              {t("Logout", "लॉगआउट")}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const visibleNav = NAV_ITEMS.filter((item) => item.roles.includes(user.role));
   const unauthorized = allowedRoles && !allowedRoles.includes(user.role);
 

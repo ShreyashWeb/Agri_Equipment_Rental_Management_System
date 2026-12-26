@@ -16,6 +16,7 @@ import {
   INITIAL_INBOX,
   INITIAL_JOBS,
   INITIAL_PAYROLL,
+  INITIAL_PENDING_USERS,
   INITIAL_RESOURCES,
   INITIAL_SCHEDULE,
   INITIAL_SPARES,
@@ -48,6 +49,7 @@ import type {
   MeResponse,
   OperatorPayroll,
   PatchBookingRequest,
+  PendingUser,
   Resource,
   ScheduleResponse,
   ServiceCode,
@@ -93,6 +95,7 @@ const mockState: {
   alerts: MaintenanceAlert[];
   spares: SparePart[];
   payroll: OperatorPayroll[];
+  pendingUsers: PendingUser[];
   nextId: number;
 } = {
   farmers: structuredClone(INITIAL_FARMERS),
@@ -107,6 +110,7 @@ const mockState: {
   alerts: structuredClone(INITIAL_ALERTS),
   spares: structuredClone(INITIAL_SPARES),
   payroll: structuredClone(INITIAL_PAYROLL),
+  pendingUsers: structuredClone(INITIAL_PENDING_USERS),
   nextId: 600,
 };
 
@@ -885,5 +889,70 @@ export const api = {
       existing.dispute_note = payload.note || "Farmer requested meter/area check";
     }
     return structuredClone({ ...existing, token });
+  },
+
+  // ---------- Pending Users & Signup Approval (Owner) ----------
+  async registerPendingUser(payload: {
+    name: string;
+    phone: string;
+    email: string;
+    requested_role: Exclude<UserRole, "owner">;
+    provider: "email" | "google";
+  }): Promise<PendingUser> {
+    if (!shouldUseMock()) {
+      return request<PendingUser>("/auth/signup", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+    }
+    await delay(180);
+    const existing = mockState.pendingUsers.find(
+      (u) => u.email.toLowerCase() === payload.email.toLowerCase()
+    );
+    if (existing) return structuredClone(existing);
+    const created: PendingUser = {
+      id: `PU-${++mockState.nextId}`,
+      name: payload.name,
+      phone: payload.phone,
+      email: payload.email,
+      requested_role: payload.requested_role,
+      provider: payload.provider,
+      status: "pending",
+      created_at: new Date().toISOString(),
+    };
+    mockState.pendingUsers.unshift(created);
+    return structuredClone(created);
+  },
+
+  async getPendingUsers(): Promise<PendingUser[]> {
+    if (!shouldUseMock()) {
+      return request<PendingUser[]>("/admin/pending-users");
+    }
+    await delay(120);
+    return structuredClone(mockState.pendingUsers.filter((u) => u.status === "pending"));
+  },
+
+  async approvePendingUser(id: string): Promise<void> {
+    if (!shouldUseMock()) {
+      await request(`/admin/pending-users/${encodeURIComponent(id)}/approve`, {
+        method: "POST",
+      });
+      return;
+    }
+    await delay(150);
+    const u = mockState.pendingUsers.find((p) => p.id === id);
+    if (u) u.status = "approved";
+  },
+
+  async rejectPendingUser(id: string): Promise<void> {
+    if (!shouldUseMock()) {
+      await request(`/admin/pending-users/${encodeURIComponent(id)}/reject`, {
+        method: "POST",
+      });
+      return;
+    }
+    await delay(150);
+    const u = mockState.pendingUsers.find((p) => p.id === id);
+    if (u) u.status = "rejected";
   },
 };

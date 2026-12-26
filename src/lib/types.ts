@@ -44,13 +44,25 @@ export type PaymentMethod = "cash" | "upi";
 export type ToolCondition = "good" | "minor_wear" | "damaged";
 
 export interface MeResponse {
-  id: number;
+  id: number | string;
   name: string;
   role: UserRole;
+  status?: "active" | "pending" | "rejected";
   permissions: PermissionKey[];
   scope: string;
   email?: string;
   phone?: string;
+}
+
+export interface PendingUser {
+  id: string;
+  name: string;
+  phone: string;
+  email: string;
+  requested_role: Exclude<UserRole, "owner">;
+  provider: "email" | "google";
+  status: "pending" | "approved" | "rejected";
+  created_at: string;
 }
 
 export interface CrmBookingTicket {
