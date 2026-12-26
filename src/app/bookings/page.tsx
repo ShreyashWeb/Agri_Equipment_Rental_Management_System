@@ -42,7 +42,14 @@ function BookingsContent() {
   const [farmerId, setFarmerId] = useState<number>(0);
   const [fieldId, setFieldId] = useState<number>(0);
   const [service, setService] = useState<ServiceCode>("seed_drill");
-  const [date, setDate] = useState("2027-06-20");
+  const [date, setDate] = useState(() =>
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date())
+  );
   const [hours, setHours] = useState(3);
 
   const [slots, setSlots] = useState<AvailabilitySlot[]>([]);

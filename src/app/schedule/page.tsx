@@ -28,7 +28,14 @@ const HOURS = [6, 8, 10, 12, 14, 16, 18, 20];
 export default function SchedulePage() {
   const { user } = useAuth();
   const { t } = useLanguage();
-  const [date, setDate] = useState("2027-06-20");
+  const [date, setDate] = useState(() =>
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date())
+  );
   const [data, setData] = useState<ScheduleResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
