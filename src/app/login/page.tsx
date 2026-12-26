@@ -74,8 +74,8 @@ export default function LoginPage() {
   const router = useRouter();
 
   const [selectedRole, setSelectedRole] = useState<UserRole>("manager");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [email, setEmail] = useState(IS_DEMO_MODE ? ROLE_OPTIONS[1].demoEmail : "");
+  const [password, setPassword] = useState(IS_DEMO_MODE ? ROLE_OPTIONS[1].demoPass : "");
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
