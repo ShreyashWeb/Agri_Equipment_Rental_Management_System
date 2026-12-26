@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
 from app.errors import install_error_handlers
-from app.routers import auth, billing, bookings, dashboard, farmers, health, jobs, reference, tools, uploads, work
+from app.routers import auth, billing, bookings, chat, dashboard, farmers, health, jobs, reference, tools, uploads, work
 
 API_PREFIX = "/api/v1"
 
@@ -33,6 +33,8 @@ def create_app() -> FastAPI:
     app.include_router(tools.router, prefix=API_PREFIX)
     app.include_router(billing.router, prefix=API_PREFIX)
     app.include_router(dashboard.router, prefix=API_PREFIX)
+    app.include_router(chat.api_router, prefix=API_PREFIX)
+    app.include_router(chat.webhook_router)  # /webhook/whatsapp (no /api/v1 prefix)
     return app
 
 
