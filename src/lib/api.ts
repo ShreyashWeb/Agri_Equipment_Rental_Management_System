@@ -1,0 +1,729 @@
+// Single API client for Dharti Agri Rentals.
+// - Reads NEXT_PUBLIC_API_BASE_URL from .env.local
+// - Automatically switches between in-memory mock data and live FastAPI backend
+// - Always attaches Firebase ID token as Authorization: Bearer <token> in live mode
+// - Emulates backend business rules (pricing, paise, 409 slot_taken, bill generation)
+//   inside mock mode ONLY so UI components never calculate prices or availability.
+
+import {
+  DEMO_USERS,
+  INITIAL_ALERTS,
+  INITIAL_BILLS,
+  INITIAL_FARMERS,
+  INITIAL_INBOX,
+  INITIAL_JOBS,
+  INITIAL_PAYROLL,
+  INITIAL_RESOURCES,
+  INITIAL_SCHEDULE,
+  INITIAL_SPARES,
+  INITIAL_TOOL_RENTALS,
+  VILLAGES,
+  buildDashboard,
+} from "./mock-data";
+import type {
+  AvailabilityResponse,
+  Bill,
+  BookingConflictError,
+  BookingResponse,
+  BreakdownRequest,
+  CompleteJobRequest,
+  CreateBookingRequest,
+  CreateFarmerRequest,
+  CreateFieldRequest,
+  CreatePaymentRequest,
+  DashboardRange,
+  DashboardResponse,
+  DieselEntryRequest,
+  Farmer,
+  Field,
+  InboxMessage,
+  JobRecord,
+  MaintenanceAlert,
+  MeResponse,
+  OperatorPayroll,
+  PatchBookingRequest,
+  Resource,
+  ScheduleResponse,
+  ServiceCode,
+  SparePart,
+  StartJobRequest,
+  ToolCheckInRequest,
+  ToolCheckOutRequest,
+  ToolRental,
+  UserRole,
+  Village,
+} from "./types";
+
+export const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+
+export const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK !== "false";
+
+export class ApiError extends Error {
+  status: number;
+  data?: unknown;
+  constructor(status: number, message: string, data?: unknown) {
+    super(message);
+    this.status = status;
+    this.data = data;
+  }
+}
+
+// ---------- In-memory mock database (cloned once per browser session) ----------
+const mockState: {
+  farmers: Farmer[];
+  resources: Resource[];
+  schedule: ScheduleResponse;
+  jobs: JobRecord[];
+  tools: ToolRental[];
+  bills: Bill[];
+  inbox: InboxMessage[];
+  alerts: MaintenanceAlert[];
+  spares: SparePart[];
+  payroll: OperatorPayroll[];
+  nextId: number;
+} = {
+  farmers: structuredClone(INITIAL_FARMERS),
+  resources: structuredClone(INITIAL_RESOURCES),
+  schedule: structuredClone(INITIAL_SCHEDULE),
+  jobs: structuredClone(INITIAL_JOBS),
+  tools: structuredClone(INITIAL_TOOL_RENTALS),
+  bills: structuredClone(INITIAL_BILLS),
+  inbox: structuredClone(INITIAL_INBOX),
+  alerts: structuredClone(INITIAL_ALERTS),
+  spares: structuredClone(INITIAL_SPARES),
+  payroll: structuredClone(INITIAL_PAYROLL),
+  nextId: 600,
+};
+
+let tokenGetter: () => Promise<string | null> = async () => null;
+let activeMockRole: UserRole = "manager";
+
+export function configureApiAuth(getter: () => Promise<string | null>) {
+  tokenGetter = getter;
+}
+
+export function setMockRole(role: UserRole) {
+  activeMockRole = role;
+}
+
+async function delay(ms = 180) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const token = await tokenGetter();
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(options.headers as Record<string, string>),
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  const res = await fetch(`${API_BASE_URL}${path}`, {
+    ...options,
+    headers,
+  });
+  const text = await res.text();
+  const data = text ? JSON.parse(text) : null;
+  if (!res.ok) {
+    const msg =
+      (data && (data.message || data.detail || data.error)) ||
+      `Request failed (${res.status})`;
+    throw new ApiError(res.status, msg, data);
+  }
+  return data as T;
+}
+
+// ---------- Service rate calculator (emulates FastAPI backend ONLY inside mock) ----------
+function mockEstimatePaise(service: ServiceCode, areaAcres: number, hours = 3, isGroup = false): number {
+  switch (service) {
+    case "rotavator":
+      return hours * 100000;
+    case "seed_drill":
+      return Math.round(areaAcres * (isGroup ? 82000 : 90000));
+    case "harvester":
+      return Math.round(areaAcres * 200000);
+    case "small_tool":
+      return 30000;
+    case "straw_reaper":
+      return Math.round(areaAcres * 70000);
+  }
+}
+
+export const api = {
+  // GET /me
+  async getMe(): Promise<MeResponse> {
+    if (!USE_MOCK) return request<MeResponse>("/me");
+    await delay(100);
+    return DEMO_USERS[activeMockRole];
+  },
+
+  // GET /villages
+  async getVillages(): Promise<Village[]> {
+    if (!USE_MOCK) return request<Village[]>("/villages");
+    await delay(80);
+    return VILLAGES;
+  },
+
+  // GET /resources
+  async getResources(): Promise<Resource[]> {
+    if (!USE_MOCK) return request<Resource[]>("/resources");
+    await delay(80);
+    return [...mockState.resources];
+  },
+
+  // GET /farmers?q=
+  async getFarmers(query = ""): Promise<Farmer[]> {
+    if (!USE_MOCK) {
+      const qs = query ? `?q=${encodeURIComponent(query)}` : "";
+      return request<Farmer[]>(`/farmers${qs}`);
+    }
+    await delay(120);
+    const q = query.trim().toLowerCase();
+    if (!q) return [...mockState.farmers];
+    return mockState.farmers.filter(
+      (f) =>
+        f.name.toLowerCase().includes(q) ||
+        f.phone.includes(q) ||
+        f.village.toLowerCase().includes(q) ||
+        (f.group_name?.toLowerCase().includes(q) ?? false)
+    );
+  },
+
+  // GET /farmers/{id}
+  async getFarmer(id: number): Promise<Farmer> {
+    if (!USE_MOCK) return request<Farmer>(`/farmers/${id}`);
+    await delay(100);
+    const found = mockState.farmers.find((f) => f.id === id);
+    if (!found) throw new ApiError(404, "Farmer not found");
+    return found;
+  },
+
+  // POST /farmers
+  async createFarmer(payload: CreateFarmerRequest): Promise<Farmer> {
+    if (!USE_MOCK) {
+      return request<Farmer>("/farmers", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+    }
+    await delay(200);
+    const village = VILLAGES.find((v) => v.id === payload.village_id) ?? VILLAGES[0];
+    const farmer: Farmer = {
+      id: ++mockState.nextId,
+      name: payload.name,
+      phone: payload.phone,
+      village: village.name,
+      village_id: village.id,
+      is_group: payload.is_group,
+      group_name: payload.group_name,
+      due_paise: 0,
+      fields: [],
+      history: [],
+    };
+    mockState.farmers.unshift(farmer);
+    return farmer;
+  },
+
+  // POST /fields
+  async createField(payload: CreateFieldRequest): Promise<Field> {
+    if (!USE_MOCK) {
+      return request<Field>("/fields", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+    }
+    await delay(200);
+    const farmer = mockState.farmers.find((f) => f.id === payload.farmer_id);
+    if (!farmer) throw new ApiError(404, "Farmer not found");
+    const village = VILLAGES.find((v) => v.id === payload.village_id) ?? VILLAGES[0];
+    const area_acres =
+      payload.unit === "bigha"
+        ? Number((payload.area_value * village.bigha_to_acre_factor).toFixed(2))
+        : Number(payload.area_value.toFixed(2));
+    const field: Field = {
+      id: ++mockState.nextId,
+      farmer_id: farmer.id,
+      label: payload.label,
+      village: village.name,
+      village_id: village.id,
+      area_acres,
+      original_input: `${payload.area_value} ${payload.unit}${payload.area_value !== 1 ? "s" : ""}`,
+      crop: payload.crop,
+    };
+    farmer.fields.push(field);
+    return field;
+  },
+
+  // GET /availability?service=&date=&village_id=&hours=
+  async getAvailability(params: {
+    service: ServiceCode;
+    date: string;
+    village_id: number;
+    hours?: number;
+  }): Promise<AvailabilityResponse> {
+    if (!USE_MOCK) {
+      const qs = new URLSearchParams({
+        service: params.service,
+        date: params.date,
+        village_id: String(params.village_id),
+        hours: String(params.hours ?? 3),
+      });
+      return request<AvailabilityResponse>(`/availability?${qs.toString()}`);
+    }
+    await delay(220);
+    const village = VILLAGES.find((v) => v.id === params.village_id) ?? VILLAGES[0];
+    const hours = params.hours ?? 3;
+    const baseHours = [6, 9, 12, 15];
+    const slots = baseHours.map((startH, idx) => {
+      const endH = startH + hours;
+      const pad = (n: number) => String(Math.floor(n)).padStart(2, "0");
+      return {
+        start_at: `${params.date}T${pad(startH)}:00:00+05:30`,
+        end_at: `${params.date}T${pad(endH)}:00:00+05:30`,
+        travel_min: village.travel_min,
+        resources_preview:
+          params.service === "harvester"
+            ? ["Combine Harvester 2", "Harish Kumar"]
+            : params.service === "straw_reaper"
+            ? ["Tractor 5", "Straw Reaper 1", "Santosh Bairagi"]
+            : params.service === "small_tool"
+            ? ["Battery Sprayer #09"]
+            : [`Tractor ${idx % 2 === 0 ? 2 : 5}`, params.service === "seed_drill" ? "Seed Drill 3" : "Rotavator 2", idx % 2 === 0 ? "Mahendra Singh" : "Santosh Bairagi"],
+      };
+    });
+    return { slots, service: params.service, date: params.date };
+  },
+
+  // POST /bookings (handles 409 slot_taken)
+  async createBooking(payload: CreateBookingRequest): Promise<BookingResponse> {
+    if (!USE_MOCK) {
+      return request<BookingResponse>("/bookings", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+    }
+    await delay(260);
+    if (payload.simulate_conflict) {
+      const startDate = new Date(payload.start_at);
+      const nextFree = new Date(startDate.getTime() + 5.5 * 60 * 60 * 1000);
+      const err: BookingConflictError = {
+        error: "slot_taken",
+        message: "Tractor 3 is already booked for this time window.",
+        next_free: nextFree.toISOString().replace("Z", "+05:30").replace(/\.\d{3}/, ""),
+      };
+      throw new ApiError(409, err.message, err);
+    }
+
+    const farmer = mockState.farmers.find((f) => f.id === payload.farmer_id);
+    const field = farmer?.fields.find((fl) => fl.id === payload.field_id);
+    if (!farmer || !field) throw new ApiError(400, "Invalid farmer or field");
+
+    const id = ++mockState.nextId;
+    const estimate_paise = mockEstimatePaise(payload.service, field.area_acres, payload.hours ?? 3, farmer.is_group);
+    const resources =
+      payload.service === "harvester"
+        ? ["Combine Harvester 2", "Harish Kumar"]
+        : payload.service === "small_tool"
+        ? ["Battery Sprayer #09"]
+        : ["Tractor 2", payload.service === "seed_drill" ? "Seed Drill 3" : "Rotavator 2", "Mahendra Singh"];
+
+    const hindiService =
+      payload.service === "seed_drill"
+        ? "सीड ड्रिल"
+        : payload.service === "rotavator"
+        ? "ट्रैक्टर + रोटावेटर"
+        : payload.service === "harvester"
+        ? "कंबाइन हार्वेस्टर"
+        : payload.service === "straw_reaper"
+        ? "स्ट्रॉ रीपर"
+        : "छोटा उपकरण";
+
+    const booking: BookingResponse = {
+      id,
+      status: "confirmed",
+      estimate_paise,
+      resources,
+      start_at: payload.start_at,
+      farmer_name: farmer.name,
+      village: field.village,
+      field_label: field.label,
+      service: payload.service,
+      hindi_confirmation: `नमस्ते ${farmer.name}, आपकी ${hindiService} बुकिंग (#${id}) ${field.label} (${field.area_acres} एकड़, ${field.village}) के लिए पक्की हो गई है। अनुमानित राशि: ₹${(estimate_paise / 100).toLocaleString("en-IN")} (GST नहीं)। — धरती एग्री रेंटल्स`,
+    };
+
+    mockState.schedule.queue.push({
+      booking_id: id,
+      queue_position: mockState.schedule.queue.length + 1,
+      farmer_id: farmer.id,
+      farmer_name: farmer.name,
+      farmer_phone: farmer.phone,
+      village: field.village,
+      field_label: field.label,
+      area_acres: field.area_acres,
+      crop: field.crop,
+      service: payload.service,
+      start_at: payload.start_at,
+      end_at: new Date(new Date(payload.start_at).getTime() + (payload.hours ?? 3) * 3600000).toISOString(),
+      travel_min: VILLAGES.find((v) => v.id === field.village_id)?.travel_min ?? 25,
+      status: "confirmed",
+      resources: resources.slice(0, 2),
+      operator_id: 6,
+      operator_name: resources[resources.length - 1] || "Mahendra Singh",
+      estimate_paise,
+      is_group: farmer.is_group,
+    });
+
+    farmer.history = farmer.history ?? [];
+    farmer.history.unshift({
+      booking_id: id,
+      date: payload.start_at,
+      service: payload.service,
+      field_label: field.label,
+      status: "confirmed",
+      amount_paise: estimate_paise,
+    });
+
+    return booking;
+  },
+
+  // PATCH /bookings/{id}
+  async patchBooking(id: number, payload: PatchBookingRequest): Promise<void> {
+    if (!USE_MOCK) {
+      await request(`/bookings/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      });
+      return;
+    }
+    await delay(200);
+    const idx = mockState.schedule.queue.findIndex((q) => q.booking_id === id);
+    if (idx === -1) throw new ApiError(404, "Booking not found");
+    const item = mockState.schedule.queue[idx];
+    if (payload.status) item.status = payload.status;
+    if (payload.priority_reason) item.priority_note = payload.priority_reason;
+    if (payload.queue_position !== undefined) {
+      const targetIdx = Math.max(0, Math.min(mockState.schedule.queue.length - 1, payload.queue_position - 1));
+      mockState.schedule.queue.splice(idx, 1);
+      mockState.schedule.queue.splice(targetIdx, 0, item);
+      mockState.schedule.queue.forEach((q, i) => {
+        q.queue_position = i + 1;
+      });
+    }
+  },
+
+  // GET /schedule?date=
+  async getSchedule(date: string): Promise<ScheduleResponse> {
+    if (!USE_MOCK) return request<ScheduleResponse>(`/schedule?date=${encodeURIComponent(date)}`);
+    await delay(160);
+    return {
+      ...structuredClone(mockState.schedule),
+      date,
+    };
+  },
+
+  // Operator jobs list (derived from GET /schedule or dedicated jobs view)
+  async getOperatorJobs(): Promise<JobRecord[]> {
+    if (!USE_MOCK) {
+      const sched = await request<ScheduleResponse>(`/schedule?date=${new Date().toISOString().slice(0, 10)}`);
+      return sched.queue.map((q) => ({
+        booking_id: q.booking_id,
+        farmer_name: q.farmer_name,
+        farmer_phone: q.farmer_phone,
+        village: q.village,
+        village_hi: VILLAGES.find((v) => v.name === q.village)?.name_hi ?? q.village,
+        field_label: q.field_label,
+        area_acres: q.area_acres,
+        crop: q.crop,
+        service: q.service,
+        tractor_name: q.resources[0] ?? "Tractor",
+        implement_name: q.resources[1],
+        operator_name: q.operator_name,
+        scheduled_at: q.start_at,
+        status: q.status === "in_progress" ? "in_progress" : q.status === "completed" ? "completed" : "confirmed",
+      }));
+    }
+    await delay(140);
+    return structuredClone(mockState.jobs);
+  },
+
+  // POST /jobs/{booking_id}/start
+  async startJob(bookingId: number, payload: StartJobRequest): Promise<JobRecord> {
+    if (!USE_MOCK) {
+      return request<JobRecord>(`/jobs/${bookingId}/start`, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+    }
+    await delay(200);
+    const job = mockState.jobs.find((j) => j.booking_id === bookingId);
+    if (!job) throw new ApiError(404, "Job not found");
+    job.status = "in_progress";
+    job.start_meter = payload.start_meter;
+    return structuredClone(job);
+  },
+
+  // POST /jobs/{booking_id}/complete
+  async completeJob(bookingId: number, payload: CompleteJobRequest): Promise<JobRecord> {
+    if (!USE_MOCK) {
+      return request<JobRecord>(`/jobs/${bookingId}/complete`, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+    }
+    await delay(220);
+    const job = mockState.jobs.find((j) => j.booking_id === bookingId);
+    if (!job) throw new ApiError(404, "Job not found");
+    job.end_meter = payload.end_meter;
+    job.acres_covered = payload.acres_covered;
+    job.stuck_minutes = payload.stuck_minutes;
+    job.photo_url = payload.photo_preview_url || "field-photo-captured";
+    job.status = "awaiting_confirm";
+    return structuredClone(job);
+  },
+
+  // POST /jobs/{booking_id}/confirm
+  async confirmJob(bookingId: number): Promise<{ job: JobRecord; bill: Bill }> {
+    if (!USE_MOCK) {
+      return request<{ job: JobRecord; bill: Bill }>(`/jobs/${bookingId}/confirm`, {
+        method: "POST",
+      });
+    }
+    await delay(240);
+    const job = mockState.jobs.find((j) => j.booking_id === bookingId);
+    if (!job) throw new ApiError(404, "Job not found");
+    job.farmer_confirmed = true;
+    job.status = "completed";
+
+    const hrs =
+      job.start_meter !== undefined && job.end_meter !== undefined
+        ? Math.max(1, Number((job.end_meter - job.start_meter).toFixed(1)))
+        : 3;
+    const acres = job.acres_covered ?? job.area_acres;
+    const amount_paise = mockEstimatePaise(job.service, acres, Math.round(hrs));
+    const billId = ++mockState.nextId;
+    job.bill_id = billId;
+
+    const bill: Bill = {
+      id: billId,
+      booking_id: bookingId,
+      farmer_id: mockState.farmers.find((f) => f.name === job.farmer_name)?.id ?? 12,
+      farmer: job.farmer_name,
+      farmer_phone: job.farmer_phone,
+      village: job.village,
+      date: new Date().toISOString(),
+      service: job.service,
+      lines: [
+        {
+          text:
+            job.service === "rotavator"
+              ? `Tractor + Rotavator (${job.field_label}) — ${hrs} meter hrs${job.stuck_minutes ? ` (${job.stuck_minutes}m stuck noted)` : ""}`
+              : `${job.service === "seed_drill" ? "Seed Drill" : "Harvester"} (${job.field_label}) — ${acres} acres`,
+          qty_label: job.service === "rotavator" ? `${hrs} hrs` : `${acres} acres`,
+          amount_paise,
+        },
+      ],
+      total_paise: amount_paise,
+      paid_paise: 0,
+      due_paise: amount_paise,
+      status: "unpaid",
+      gst_note: "No GST (agricultural machinery hire)",
+      payments: [],
+    };
+    mockState.bills.unshift(bill);
+    return { job: structuredClone(job), bill };
+  },
+
+  // POST /diesel
+  async logDiesel(payload: DieselEntryRequest): Promise<{ ok: boolean }> {
+    if (!USE_MOCK) {
+      return request<{ ok: boolean }>("/diesel", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+    }
+    await delay(180);
+    if (payload.booking_id) {
+      const job = mockState.jobs.find((j) => j.booking_id === payload.booking_id);
+      if (job) job.diesel_liters = (job.diesel_liters ?? 0) + payload.liters;
+    }
+    return { ok: true };
+  },
+
+  // POST /breakdowns
+  async reportBreakdown(payload: BreakdownRequest): Promise<MaintenanceAlert> {
+    if (!USE_MOCK) {
+      return request<MaintenanceAlert>("/breakdowns", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+    }
+    await delay(200);
+    const res = mockState.resources.find((r) => r.id === payload.resource_id);
+    if (res) res.status = "maintenance";
+    const alert: MaintenanceAlert = {
+      id: ++mockState.nextId,
+      resource_id: payload.resource_id,
+      resource_name: res?.name ?? `Machine #${payload.resource_id}`,
+      kind: "breakdown",
+      severity: payload.severity === "critical" ? "critical" : "warning",
+      title: payload.issue,
+      detail: `Reported from field${payload.booking_id ? ` during booking #${payload.booking_id}` : ""}. Mechanic notified.`,
+      waiting_farmers: 2,
+      reported_at: new Date().toISOString(),
+      resolved: false,
+    };
+    mockState.alerts.unshift(alert);
+    return alert;
+  },
+
+  // Tools rental
+  async getToolRentals(): Promise<ToolRental[]> {
+    if (!USE_MOCK) return request<ToolRental[]>("/tools");
+    await delay(130);
+    return structuredClone(mockState.tools);
+  },
+
+  // POST /tools/{booking_id}/out
+  async checkOutTool(bookingId: number, payload: ToolCheckOutRequest): Promise<ToolRental> {
+    if (!USE_MOCK) {
+      return request<ToolRental>(`/tools/${bookingId}/out`, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+    }
+    await delay(200);
+    const tool = mockState.tools.find((t) => t.booking_id === bookingId);
+    const farmer = mockState.farmers.find((f) => f.id === payload.farmer_id);
+    if (!tool || !farmer) throw new ApiError(404, "Tool or farmer not found");
+    const now = new Date();
+    const due = new Date(now.getTime() + payload.days_expected * 86400000);
+    tool.farmer_id = farmer.id;
+    tool.farmer_name = farmer.name;
+    tool.farmer_phone = farmer.phone;
+    tool.village = farmer.village;
+    tool.checked_out_at = now.toISOString();
+    tool.due_back_at = due.toISOString();
+    tool.out_condition = payload.condition;
+    tool.deposit_paise = payload.deposit_paise;
+    tool.days_out = payload.days_expected;
+    tool.late_days = 0;
+    tool.status = "checked_out";
+    tool.notes = payload.notes;
+    return structuredClone(tool);
+  },
+
+  // POST /tools/{booking_id}/in
+  async checkInTool(bookingId: number, payload: ToolCheckInRequest): Promise<ToolRental> {
+    if (!USE_MOCK) {
+      return request<ToolRental>(`/tools/${bookingId}/in`, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+    }
+    await delay(220);
+    const tool = mockState.tools.find((t) => t.booking_id === bookingId);
+    if (!tool) throw new ApiError(404, "Tool rental not found");
+    const lateDays = tool.late_days ?? 0;
+    const lateFeePaise = lateDays * tool.daily_rate_paise;
+    const damagePaise = payload.damage_paise;
+    const refundPaise = Math.max(0, tool.deposit_paise - damagePaise - lateFeePaise);
+    tool.in_condition = payload.condition;
+    tool.checked_in_at = new Date().toISOString();
+    tool.late_fee_paise = lateFeePaise;
+    tool.damage_deduction_paise = damagePaise;
+    tool.refund_paise = refundPaise;
+    tool.notes = payload.notes;
+    tool.status = "returned";
+    return structuredClone(tool);
+  },
+
+  // GET /bills?status=
+  async getBills(status?: string): Promise<Bill[]> {
+    if (!USE_MOCK) {
+      const qs = status && status !== "all" ? `?status=${encodeURIComponent(status)}` : "";
+      return request<Bill[]>(`/bills${qs}`);
+    }
+    await delay(140);
+    if (!status || status === "all") return structuredClone(mockState.bills);
+    return structuredClone(mockState.bills.filter((b) => b.status === status));
+  },
+
+  // GET /bills/{id}
+  async getBill(id: number): Promise<Bill> {
+    if (!USE_MOCK) return request<Bill>(`/bills/${id}`);
+    await delay(100);
+    const bill = mockState.bills.find((b) => b.id === id);
+    if (!bill) throw new ApiError(404, "Bill not found");
+    return structuredClone(bill);
+  },
+
+  // POST /payments
+  async recordPayment(payload: CreatePaymentRequest): Promise<Bill> {
+    if (!USE_MOCK) {
+      return request<Bill>("/payments", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+    }
+    await delay(220);
+    const bill = mockState.bills.find((b) => b.id === payload.bill_id);
+    if (!bill) throw new ApiError(404, "Bill not found");
+    const amt = Math.min(payload.amount_paise, bill.due_paise);
+    bill.payments.push({
+      id: ++mockState.nextId,
+      bill_id: bill.id,
+      amount_paise: amt,
+      method: payload.method,
+      reference: payload.reference,
+      paid_at: new Date().toISOString(),
+      recorded_by: DEMO_USERS[activeMockRole].name,
+    });
+    bill.paid_paise += amt;
+    bill.due_paise = Math.max(0, bill.total_paise - bill.paid_paise);
+    bill.status = bill.due_paise === 0 ? "paid" : bill.paid_paise > 0 ? "part_paid" : "unpaid";
+    return structuredClone(bill);
+  },
+
+  // GET /dashboard?range=today|week|season
+  async getDashboard(range: DashboardRange): Promise<DashboardResponse> {
+    if (!USE_MOCK) return request<DashboardResponse>(`/dashboard?range=${range}`);
+    await delay(180);
+    return buildDashboard(range, mockState.bills);
+  },
+
+  // GET /inbox
+  async getInbox(): Promise<InboxMessage[]> {
+    if (!USE_MOCK) return request<InboxMessage[]>("/inbox");
+    await delay(140);
+    return structuredClone(mockState.inbox);
+  },
+
+  async updateInboxStatus(id: number, status: InboxMessage["status"]): Promise<void> {
+    if (!USE_MOCK) return;
+    const msg = mockState.inbox.find((m) => m.id === id);
+    if (msg) msg.status = status;
+  },
+
+  // Maintenance & spares & operator payroll (good-to-have)
+  async getMaintenanceData(): Promise<{
+    alerts: MaintenanceAlert[];
+    spares: SparePart[];
+    payroll: OperatorPayroll[];
+  }> {
+    if (!USE_MOCK) return request("/maintenance");
+    await delay(130);
+    return {
+      alerts: structuredClone(mockState.alerts),
+      spares: structuredClone(mockState.spares),
+      payroll: structuredClone(mockState.payroll),
+    };
+  },
+
+  async resolveAlert(id: number): Promise<void> {
+    if (!USE_MOCK) return;
+    const alert = mockState.alerts.find((a) => a.id === id);
+    if (alert) alert.resolved = true;
+  },
+};
