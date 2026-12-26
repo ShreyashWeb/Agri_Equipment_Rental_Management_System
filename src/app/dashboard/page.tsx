@@ -8,13 +8,21 @@ import { ErrorState, LoadingState, PageHeader, Toast } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { cn, formatINR } from "@/lib/format";
-import type { DashboardRange, DashboardResponse, JobRecord } from "@/lib/types";
+import type {
+  DashboardRange,
+  DashboardResponse,
+  JobRecord,
+  MaintenanceAlert,
+  SparePart,
+} from "@/lib/types";
 
 export default function DashboardPage() {
   const { user } = useAuth();
   const [range, setRange] = useState<DashboardRange>("week");
   const [data, setData] = useState<DashboardResponse | null>(null);
   const [jobs, setJobs] = useState<JobRecord[]>([]);
+  const [alerts, setAlerts] = useState<MaintenanceAlert[]>([]);
+  const [spares, setSpares] = useState<SparePart[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -23,12 +31,15 @@ export default function DashboardPage() {
     setLoading(true);
     setError(null);
     try {
-      const [dash, jobList] = await Promise.all([
+      const [dash, jobList, maint] = await Promise.all([
         api.getDashboard(r),
         api.getOperatorJobs(),
+        api.getMaintenanceData(),
       ]);
       setData(dash);
       setJobs(jobList);
+      setAlerts(maint.alerts);
+      setSpares(maint.spares);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load dashboard");
     } finally {
@@ -137,7 +148,7 @@ export default function DashboardPage() {
           </div>
 
           {visibleWidgets.map((widget) => (
-            <div key={widget.id}>{widget.render({ data, jobs })}</div>
+            <div key={widget.id}>{widget.render({ data, jobs, alerts, spares })}</div>
           ))}
         </div>
       )}

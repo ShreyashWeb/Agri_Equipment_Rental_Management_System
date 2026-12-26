@@ -418,7 +418,14 @@ export interface MachineMetric {
   cost_paise: number;
   busy_percent: number;
   jobs_count: number;
+  work_done_hours?: number;
+  work_done_acres?: number;
+  work_done_label?: string;
   engine_hours?: number;
+  service_due_hours?: number;
+  maintenance_status?: "healthy" | "due_soon" | "overdue" | "breakdown";
+  maintenance_note?: string;
+  diesel_liters?: number;
 }
 
 export interface VillageDue {

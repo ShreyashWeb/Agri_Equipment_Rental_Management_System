@@ -13,25 +13,41 @@ import {
   YAxis,
 } from "recharts";
 import {
+  AlertTriangle,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Fuel,
   IndianRupee,
   Landmark,
+  Package,
   Search,
   Tractor,
   TrendingDown,
   TrendingUp,
   Wallet,
+  Wrench,
 } from "lucide-react";
 import { Badge } from "@/components/ui";
 import { cn, formatDate, formatINR } from "@/lib/format";
-import type { DashboardResponse, JobRecord, PermissionKey } from "@/lib/types";
+import type {
+  DashboardResponse,
+  JobRecord,
+  MaintenanceAlert,
+  PermissionKey,
+  SparePart,
+} from "@/lib/types";
 
 export interface DashboardWidgetDef {
   id: string;
   permission: PermissionKey;
   title: string;
-  render: (props: { data: DashboardResponse; jobs: JobRecord[] }) => React.ReactNode;
+  render: (props: {
+    data: DashboardResponse;
+    jobs: JobRecord[];
+    alerts: MaintenanceAlert[];
+    spares: SparePart[];
+  }) => React.ReactNode;
 }
 
 function FleetSummaryWidget({ data }: { data: DashboardResponse }) {
@@ -161,37 +177,84 @@ function FleetSummaryWidget({ data }: { data: DashboardResponse }) {
             <thead className="bg-soil-50 text-xs uppercase tracking-wide text-soil-500">
               <tr>
                 <th className="px-5 py-3">Machine</th>
-                <th className="px-5 py-3">Jobs</th>
-                <th className="px-5 py-3">Income</th>
-                <th className="px-5 py-3">Running Cost</th>
+                <th className="px-5 py-3">Work Done</th>
+                <th className="px-5 py-3">Income / Cost</th>
                 <th className="px-5 py-3">Net Earned</th>
                 <th className="px-5 py-3">Busy %</th>
+                <th className="px-5 py-3">Maintenance</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-soil-100">
-              {pagedMachines.map((m) => (
-                <tr key={m.name} className="hover:bg-soil-50/60">
-                  <td className="px-5 py-3 font-semibold text-soil-900">{m.name}</td>
-                  <td className="px-5 py-3 text-soil-600">{m.jobs_count}</td>
-                  <td className="px-5 py-3 font-medium text-soil-900">{formatINR(m.income_paise)}</td>
-                  <td className="px-5 py-3 text-soil-600">{formatINR(m.cost_paise)}</td>
-                  <td className="px-5 py-3 font-bold text-dharti-800">{formatINR(m.income_paise - m.cost_paise)}</td>
-                  <td className="px-5 py-3">
-                    <div className="flex items-center gap-2">
-                      <div className="h-2 w-24 overflow-hidden rounded-full bg-soil-100">
-                        <div
-                          className={cn(
-                            "h-full rounded-full",
-                            m.busy_percent >= 65 ? "bg-dharti-700" : m.busy_percent >= 40 ? "bg-harvest-500" : "bg-red-500"
-                          )}
-                          style={{ width: `${m.busy_percent}%` }}
-                        />
+              {pagedMachines.map((m) => {
+                const status = m.maintenance_status ?? "healthy";
+                return (
+                  <tr key={m.name} className="hover:bg-soil-50/60">
+                    <td className="px-5 py-3">
+                      <p className="font-semibold text-soil-900">{m.name}</p>
+                      <p className="text-[11px] text-soil-500">
+                        {m.jobs_count} job{m.jobs_count !== 1 ? "s" : ""}
+                        {m.diesel_liters ? ` • ${m.diesel_liters}L diesel` : ""}
+                      </p>
+                    </td>
+                    <td className="px-5 py-3">
+                      <p className="font-semibold text-soil-900">
+                        {m.work_done_label ?? `${m.jobs_count} jobs`}
+                      </p>
+                      {m.engine_hours !== undefined && m.service_due_hours !== undefined && (
+                        <p className="text-[11px] text-soil-500">
+                          Meter: {m.engine_hours} / {m.service_due_hours} hrs
+                        </p>
+                      )}
+                    </td>
+                    <td className="px-5 py-3">
+                      <p className="font-medium text-soil-900">{formatINR(m.income_paise)}</p>
+                      <p className="text-[11px] text-soil-500">Cost: {formatINR(m.cost_paise)}</p>
+                    </td>
+                    <td className="px-5 py-3 font-bold text-dharti-800">
+                      {formatINR(m.income_paise - m.cost_paise)}
+                    </td>
+                    <td className="px-5 py-3">
+                      <div className="flex items-center gap-2">
+                        <div className="h-2 w-20 overflow-hidden rounded-full bg-soil-100">
+                          <div
+                            className={cn(
+                              "h-full rounded-full",
+                              m.busy_percent >= 65
+                                ? "bg-dharti-700"
+                                : m.busy_percent >= 40
+                                ? "bg-harvest-500"
+                                : "bg-red-500"
+                            )}
+                            style={{ width: `${m.busy_percent}%` }}
+                          />
+                        </div>
+                        <span className="text-xs font-semibold text-soil-700">{m.busy_percent}%</span>
                       </div>
-                      <span className="text-xs font-semibold text-soil-700">{m.busy_percent}%</span>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                    </td>
+                    <td className="px-5 py-3">
+                      <Badge
+                        className={
+                          status === "breakdown"
+                            ? "border-red-300 bg-red-100 text-red-800"
+                            : status === "overdue"
+                            ? "border-orange-300 bg-orange-100 text-orange-800"
+                            : status === "due_soon"
+                            ? "border-harvest-300 bg-harvest-100 text-harvest-800"
+                            : "border-dharti-200 bg-dharti-100 text-dharti-800"
+                        }
+                      >
+                        {status === "breakdown"
+                          ? "Breakdown"
+                          : status === "overdue"
+                          ? "Overdue"
+                          : status === "due_soon"
+                          ? "Due Soon"
+                          : "Healthy"}
+                      </Badge>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -366,6 +429,205 @@ function TodayJobsWidget({ jobs }: { jobs: JobRecord[] }) {
   );
 }
 
+function MaintenanceRequirementsWidget({
+  data,
+  alerts,
+  spares,
+}: {
+  data: DashboardResponse;
+  alerts: MaintenanceAlert[];
+  spares: SparePart[];
+}) {
+  const needsAttention = data.machines.filter(
+    (m) => m.maintenance_status && m.maintenance_status !== "healthy"
+  );
+  const breakdowns = data.machines.filter((m) => m.maintenance_status === "breakdown").length;
+  const overdue = data.machines.filter((m) => m.maintenance_status === "overdue").length;
+  const dueSoon = data.machines.filter((m) => m.maintenance_status === "due_soon").length;
+  const lowSpares = spares.filter((s) => s.in_stock < s.min_stock);
+
+  return (
+    <div className="card p-5 space-y-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-harvest-100 text-harvest-800">
+            <Wrench className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="text-base font-bold text-soil-900">
+              Machine Work Done & Maintenance Requirements
+            </h2>
+            <p className="text-xs text-soil-500">
+              Which machine worked how much, upcoming service by engine hours, and spares needed
+            </p>
+          </div>
+        </div>
+        <Link href="/maintenance" className="btn-secondary shrink-0 px-3 py-1.5 text-xs">
+          Open Maintenance & Spares →
+        </Link>
+      </div>
+
+      {/* Quick status strip */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="rounded-xl border border-red-200 bg-red-50/70 p-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-red-700">Breakdowns</p>
+          <p className="mt-1 text-2xl font-bold text-red-800">{breakdowns}</p>
+        </div>
+        <div className="rounded-xl border border-orange-200 bg-orange-50/70 p-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-orange-700">Overdue</p>
+          <p className="mt-1 text-2xl font-bold text-orange-800">{overdue}</p>
+        </div>
+        <div className="rounded-xl border border-harvest-200 bg-harvest-50/70 p-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-harvest-700">Due Soon</p>
+          <p className="mt-1 text-2xl font-bold text-harvest-800">{dueSoon}</p>
+        </div>
+        <div className="rounded-xl border border-soil-200 bg-soil-50 p-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-soil-600">Low Spares</p>
+          <p className="mt-1 text-2xl font-bold text-soil-900">{lowSpares.length}</p>
+        </div>
+      </div>
+
+      {/* Machine-by-machine Work + Service Meter Cards */}
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        {data.machines.map((m) => {
+          const status = m.maintenance_status ?? "healthy";
+          const hrs = m.engine_hours ?? 0;
+          const due = m.service_due_hours ?? 1;
+          const meterPct = Math.min(100, Math.round((hrs / due) * 100));
+          const diff = due - hrs;
+
+          return (
+            <div
+              key={m.id}
+              className={cn(
+                "rounded-xl border p-4",
+                status === "breakdown"
+                  ? "border-red-300 bg-red-50/60"
+                  : status === "overdue"
+                  ? "border-orange-300 bg-orange-50/50"
+                  : status === "due_soon"
+                  ? "border-harvest-300 bg-harvest-50/50"
+                  : "border-soil-200/80 bg-soil-50/50"
+              )}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="font-bold text-soil-900">{m.name}</p>
+                  <p className="text-xs font-semibold text-dharti-800">
+                    {m.work_done_label ?? `${m.jobs_count} jobs`}
+                  </p>
+                </div>
+                <Badge
+                  className={
+                    status === "breakdown"
+                      ? "border-red-300 bg-red-100 text-red-800"
+                      : status === "overdue"
+                      ? "border-orange-300 bg-orange-100 text-orange-800"
+                      : status === "due_soon"
+                      ? "border-harvest-300 bg-harvest-100 text-harvest-800"
+                      : "border-dharti-200 bg-dharti-100 text-dharti-800"
+                  }
+                >
+                  {status === "breakdown" && <AlertTriangle className="h-3 w-3" />}
+                  {status === "healthy" && <CheckCircle2 className="h-3 w-3" />}
+                  {status === "breakdown"
+                    ? "Breakdown"
+                    : status === "overdue"
+                    ? "Overdue"
+                    : status === "due_soon"
+                    ? "Due Soon"
+                    : "Healthy"}
+                </Badge>
+              </div>
+
+              <div className="mt-3 flex items-center justify-between text-[11px] text-soil-600">
+                <span className="inline-flex items-center gap-1">
+                  <Fuel className="h-3 w-3 text-soil-400" />
+                  {m.diesel_liters ?? 0}L diesel • {m.jobs_count} jobs
+                </span>
+                <span className="font-semibold">
+                  {diff < 0 ? `${Math.abs(diff)} hrs overdue` : `${diff} hrs left`}
+                </span>
+              </div>
+
+              <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-white ring-1 ring-soil-200/70">
+                <div
+                  className={cn(
+                    "h-full rounded-full",
+                    status === "breakdown"
+                      ? "bg-red-600"
+                      : status === "overdue"
+                      ? "bg-orange-500"
+                      : status === "due_soon"
+                      ? "bg-harvest-500"
+                      : "bg-dharti-700"
+                  )}
+                  style={{ width: `${meterPct}%` }}
+                />
+              </div>
+
+              <p className="mt-2 text-xs leading-snug text-soil-700">
+                <strong>Next action:</strong> {m.maintenance_note ?? "Routine inspection"}
+              </p>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Low Stock Spares & Open Alerts Strip */}
+      {(lowSpares.length > 0 || alerts.some((a) => !a.resolved)) && (
+        <div className="grid gap-3 lg:grid-cols-2">
+          <div className="rounded-xl border border-red-200 bg-red-50/40 p-3.5">
+            <p className="mb-2 inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-red-800">
+              <AlertTriangle className="h-3.5 w-3.5" /> Urgent Machine Alerts ({needsAttention.length})
+            </p>
+            <ul className="space-y-1.5 text-xs text-red-900">
+              {alerts
+                .filter((a) => !a.resolved)
+                .slice(0, 3)
+                .map((a) => (
+                  <li key={a.id} className="flex items-start justify-between gap-2">
+                    <span>
+                      <strong>{a.resource_name}:</strong> {a.title}
+                    </span>
+                    {a.waiting_farmers ? (
+                      <span className="shrink-0 font-semibold text-red-700">
+                        {a.waiting_farmers} waiting
+                      </span>
+                    ) : null}
+                  </li>
+                ))}
+            </ul>
+          </div>
+
+          <div className="rounded-xl border border-harvest-200 bg-harvest-50/40 p-3.5">
+            <p className="mb-2 inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-harvest-900">
+              <Package className="h-3.5 w-3.5" /> Spare Parts to Restock ({lowSpares.length})
+            </p>
+            <ul className="space-y-1.5 text-xs text-soil-800">
+              {lowSpares.map((s) => (
+                <li key={s.id} className="flex items-center justify-between gap-2">
+                  <span>
+                    <strong>{s.name}</strong> ({s.machine_fit})
+                  </span>
+                  <span
+                    className={cn(
+                      "shrink-0 font-bold",
+                      s.in_stock === 0 ? "text-red-700" : "text-harvest-800"
+                    )}
+                  >
+                    {s.in_stock === 0 ? "OUT OF STOCK" : `${s.in_stock} / min ${s.min_stock}`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // Single dashboard widget registry (matches Frontend Design Doc Section 3)
 export const DASHBOARD_WIDGETS: DashboardWidgetDef[] = [
   {
@@ -373,6 +635,14 @@ export const DASHBOARD_WIDGETS: DashboardWidgetDef[] = [
     permission: "view_reports",
     title: "FleetSummary",
     render: ({ data }) => <FleetSummaryWidget data={data} />,
+  },
+  {
+    id: "maintenance",
+    permission: "view_maintenance",
+    title: "MaintenanceRequirements",
+    render: ({ data, alerts, spares }) => (
+      <MaintenanceRequirementsWidget data={data} alerts={alerts} spares={spares} />
+    ),
   },
   {
     id: "dues",
