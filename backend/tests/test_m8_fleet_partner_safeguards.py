@@ -202,7 +202,8 @@ def test_partner_revenue_split_with_diesel_deduction_and_handover_proof(client, 
     assert p_res.status_code == 201
 
     # Owner dashboard computes exact dry-lease 80/20 split:
-    # Collected 270,000 - Diesel 70,000 = Net 200,000 -> Partner 160,000 (80%), Platform 40,000 (20%)
+    # Collected 270,000 - Diesel 70,000 - Operator Pay (3h * 15,000 = 45,000) = Net 155,000
+    # -> Partner 124,000 (80%), Platform 31,000 (20%)
     dash = client.get("/api/v1/dashboard?range=today", headers=auth_as(owner))
     assert dash.status_code == 200
     settlements = dash.json()["partner_settlements"]
@@ -211,7 +212,8 @@ def test_partner_revenue_split_with_diesel_deduction_and_handover_proof(client, 
     assert ps["partner_name"] == "Malwa 500-Tractor Fleet"
     assert ps["gross_collected_paise"] == 270000
     assert ps["diesel_deducted_paise"] == 70000
-    assert ps["net_split_base_paise"] == 200000
-    assert ps["partner_payout_paise"] == 160000
-    assert ps["platform_commission_paise"] == 40000
+    assert ps["operator_pay_deducted_paise"] == 45000
+    assert ps["net_split_base_paise"] == 155000
+    assert ps["partner_payout_paise"] == 124000
+    assert ps["platform_commission_paise"] == 31000
     assert ps["verified_proof_jobs"] == 1

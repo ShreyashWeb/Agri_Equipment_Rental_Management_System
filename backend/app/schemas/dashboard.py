@@ -41,6 +41,7 @@ class PartnerSettlementOut(BaseModel):
     gross_billed_paise: int
     gross_collected_paise: int
     diesel_deducted_paise: int
+    operator_pay_deducted_paise: int = 0
     net_split_base_paise: int
     platform_commission_paise: int
     partner_payout_paise: int

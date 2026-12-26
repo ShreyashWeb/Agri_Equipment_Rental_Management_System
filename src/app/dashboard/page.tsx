@@ -280,22 +280,28 @@ export default function DashboardPage() {
                         <p className="text-xs text-soil-500">
                           {ps.tractor_count} {t("tractors", "ट्रैक्टर")} •{" "}
                           {ps.lease_mode === "dry_lease"
-                            ? t("Dry Lease (diesel deducted before split)", "ड्राई लीज़ (डीज़ल कटौती)")
-                            : t("Full Service (partner covers diesel)", "फुल सर्विस")}
+                            ? t("Dry Lease (diesel + operator pay deducted)", "ड्राई लीज़ (डीज़ल + ऑपरेटर कटौती)")
+                            : t("Full Service (partner covers diesel & operator)", "फुल सर्विस (डीज़ल/ऑपरेटर पार्टनर का)")}
                         </p>
                       </div>
                       <span className="rounded-full bg-harvest-100 px-2.5 py-0.5 text-xs font-bold text-harvest-900">
                         {ps.partner_share_pct}% Partner / {Math.round((100 - ps.partner_share_pct) * 100) / 100}% Platform
                       </span>
                     </div>
-                    <div className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+                    <div className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-5">
                       <div className="rounded-lg bg-white p-2.5 border border-soil-100">
                         <p className="text-soil-500">{t("Collected", "वसूली")}</p>
                         <p className="mt-0.5 font-bold text-soil-900">{formatINR(ps.gross_collected_paise)}</p>
                       </div>
                       <div className="rounded-lg bg-white p-2.5 border border-soil-100">
-                        <p className="text-soil-500">{t("Diesel Deducted", "डीज़ल कटौती")}</p>
+                        <p className="text-soil-500">{t("Diesel", "डीज़ल")}</p>
                         <p className="mt-0.5 font-bold text-soil-900">{formatINR(ps.diesel_deducted_paise)}</p>
+                      </div>
+                      <div className="rounded-lg bg-white p-2.5 border border-soil-100">
+                        <p className="text-soil-500">{t("Operator Pay", "ऑपरेटर वेतन")}</p>
+                        <p className="mt-0.5 font-bold text-soil-900">
+                          {formatINR(ps.operator_pay_deducted_paise ?? 0)}
+                        </p>
                       </div>
                       <div className="rounded-lg bg-dharti-50 p-2.5 border border-dharti-200">
                         <p className="text-dharti-700">{t("Platform Share", "प्लेटफ़ॉर्म हिस्सा")}</p>

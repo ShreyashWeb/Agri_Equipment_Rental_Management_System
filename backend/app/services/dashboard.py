@@ -291,7 +291,14 @@ def compute_dashboard(db: Session, *, range_name: str, as_of: datetime | None = 
         gross_billed = sum(int(tot) for _, tot, _ in bill_rows)
         gross_collected = sum(int(paid) for _, _, paid in bill_rows)
 
+        j_rows = (
+            db.scalars(select(JobRecord).where(JobRecord.booking_id.in_(b_ids))).all()
+            if b_ids
+            else []
+        )
+
         diesel_deducted = 0
+        operator_pay_deducted = 0
         if lease_mode == "dry_lease":
             raw_diesel = int(
                 db.scalar(
@@ -303,20 +310,25 @@ def compute_dashboard(db: Session, *, range_name: str, as_of: datetime | None = 
                 )
                 or 0
             )
+            op_hours = sum(
+                float(jr.meter_end - jr.meter_start)
+                for jr in j_rows
+                if jr.meter_end is not None and jr.meter_end >= jr.meter_start
+            )
+            raw_op_pay = int(round(op_hours * 15000))  # Rs 150/hr operator wage
             diesel_deducted = min(raw_diesel, gross_collected)
+            operator_pay_deducted = min(raw_op_pay, max(0, gross_collected - diesel_deducted))
 
-        net_split_base = max(0, gross_collected - diesel_deducted)
+        net_split_base = max(0, gross_collected - diesel_deducted - operator_pay_deducted)
         partner_payout = int(round(net_split_base * (avg_share / 100.0)))
         platform_commission = net_split_base - partner_payout
 
         verified_proof = 0
-        if b_ids:
-            j_rows = db.scalars(select(JobRecord).where(JobRecord.booking_id.in_(b_ids))).all()
-            for jr in j_rows:
-                if jr.meter_end is not None and (
-                    jr.photo_url is not None or jr.start_lat is not None or jr.confirmed_at is not None
-                ):
-                    verified_proof += 1
+        for jr in j_rows:
+            if jr.meter_end is not None and (
+                jr.photo_url is not None or jr.start_lat is not None or jr.confirmed_at is not None
+            ):
+                verified_proof += 1
 
         partner_settlements.append(
             {
@@ -328,6 +340,7 @@ def compute_dashboard(db: Session, *, range_name: str, as_of: datetime | None = 
                 "gross_billed_paise": gross_billed,
                 "gross_collected_paise": gross_collected,
                 "diesel_deducted_paise": diesel_deducted,
+                "operator_pay_deducted_paise": operator_pay_deducted,
                 "net_split_base_paise": net_split_base,
                 "platform_commission_paise": platform_commission,
                 "partner_payout_paise": partner_payout,

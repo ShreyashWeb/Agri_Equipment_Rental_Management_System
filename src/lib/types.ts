@@ -480,6 +480,7 @@ export interface PartnerSettlement {
   gross_billed_paise: number;
   gross_collected_paise: number;
   diesel_deducted_paise: number;
+  operator_pay_deducted_paise?: number;
   net_split_base_paise: number;
   platform_commission_paise: number;
   partner_payout_paise: number;
