@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
@@ -263,6 +264,18 @@ export default function LoginPage() {
                 <ArrowRight className="h-4 w-4" />
               </button>
             </form>
+          </div>
+
+          <div className="flex items-center justify-between rounded-xl border border-dharti-200 bg-dharti-50/80 px-4 py-3 text-xs">
+            <span className="text-dharti-900">
+              <strong>Farmer role?</strong> Farmers open a direct SMS/WhatsApp link (no login).
+            </span>
+            <Link
+              href="/confirm/demo-bk-1001"
+              className="shrink-0 font-bold text-dharti-800 underline"
+            >
+              Preview link →
+            </Link>
           </div>
         </div>
       </div>

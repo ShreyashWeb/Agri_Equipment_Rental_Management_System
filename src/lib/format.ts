@@ -1,4 +1,4 @@
-import type { ServiceCode, BookingStatus, BillStatus, UserRole } from "./types";
+import type { ServiceCode, BookingStatus, BillStatus, CrmTicketStage, UserRole } from "./types";
 
 /**
  * Formats integer paise from the backend into INR string.
@@ -137,6 +137,36 @@ export const BILL_STATUS_META: Record<
   paid: {
     label: "Paid",
     className: "bg-dharti-100 text-dharti-800 border-dharti-200",
+  },
+};
+
+export const CRM_STAGE_META: Record<
+  CrmTicketStage,
+  { label: string; labelHi: string; actionLabel: string; className: string }
+> = {
+  registration_initiated: {
+    label: "Registration Initiated",
+    labelHi: "अनुरोध दर्ज",
+    actionLabel: "Confirm & Assign",
+    className: "bg-harvest-100 text-harvest-800 border-harvest-200",
+  },
+  request_in_progress: {
+    label: "Request in Progress",
+    labelHi: "कार्य प्रगति पर",
+    actionLabel: "Record Job",
+    className: "bg-sky-100 text-sky-800 border-sky-200",
+  },
+  completed: {
+    label: "Completed",
+    labelHi: "पूरा हुआ",
+    actionLabel: "View Bill",
+    className: "bg-dharti-100 text-dharti-800 border-dharti-200",
+  },
+  cancelled: {
+    label: "Cancelled",
+    labelHi: "रद्द (बिना बिल)",
+    actionLabel: "Closed",
+    className: "bg-soil-100 text-soil-600 border-soil-200",
   },
 };
 

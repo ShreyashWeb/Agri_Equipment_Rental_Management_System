@@ -1,14 +1,18 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
   Camera,
   CheckCircle2,
+  ExternalLink,
   Fuel,
   MapPin,
   Play,
   ReceiptIndianRupee,
+  RefreshCw,
+  WifiOff,
   Wrench,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
@@ -21,6 +25,12 @@ import {
   Toast,
 } from "@/components/ui";
 import { api } from "@/lib/api";
+import {
+  enqueueOfflineEntry,
+  getOfflineQueue,
+  removeOfflineEntry,
+  type OfflineEntry,
+} from "@/lib/offline-queue";
 import { cn, formatINR, formatTime, SERVICE_META } from "@/lib/format";
 import type { Bill, JobRecord, Resource } from "@/lib/types";
 
@@ -56,6 +66,66 @@ export default function OperatorPage() {
     issue: "",
   });
 
+  // Offline-first outbox state (weak village network support)
+  const [isOffline, setIsOffline] = useState(false);
+  const [simulateOffline, setSimulateOffline] = useState(false);
+  const [offlineQueue, setOfflineQueue] = useState<OfflineEntry[]>([]);
+  const [syncing, setSyncing] = useState(false);
+
+  const effectiveOffline = isOffline || simulateOffline;
+
+  const refreshQueue = () => setOfflineQueue(getOfflineQueue());
+
+  const syncOfflineQueue = async () => {
+    const queue = getOfflineQueue();
+    if (!queue.length || effectiveOffline) return;
+    setSyncing(true);
+    try {
+      for (const item of queue) {
+        if (item.kind === "start_job" && item.bookingId) {
+          await api.startJob(Number(item.bookingId), item.payload as unknown as { start_meter: number });
+        } else if (item.kind === "complete_job" && item.bookingId) {
+          await api.completeJob(Number(item.bookingId), item.payload as unknown as {
+            end_meter: number;
+            acres_covered: number;
+            stuck_minutes: number;
+          });
+        } else if (item.kind === "diesel") {
+          await api.logDiesel(item.payload as unknown as { resource_id: number; liters: number });
+        } else if (item.kind === "breakdown") {
+          await api.reportBreakdown(item.payload as unknown as {
+            resource_id: number;
+            severity: "low" | "medium" | "critical";
+            issue: string;
+          });
+        }
+        removeOfflineEntry(item.id);
+      }
+      refreshQueue();
+      setToast(`${queue.length} offline entr${queue.length > 1 ? "ies" : "y"} synced!`);
+      await load();
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  useEffect(() => {
+    setIsOffline(typeof navigator !== "undefined" ? !navigator.onLine : false);
+    refreshQueue();
+    const goOffline = () => setIsOffline(true);
+    const goOnline = () => {
+      setIsOffline(false);
+      syncOfflineQueue();
+    };
+    window.addEventListener("offline", goOffline);
+    window.addEventListener("online", goOnline);
+    return () => {
+      window.removeEventListener("offline", goOffline);
+      window.removeEventListener("online", goOnline);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const load = async () => {
     setLoading(true);
     setError(null);
@@ -77,6 +147,19 @@ export default function OperatorPage() {
   const handleStartJob = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!startTarget) return;
+    if (effectiveOffline) {
+      enqueueOfflineEntry({
+        kind: "start_job",
+        bookingId: startTarget.booking_id,
+        label: `Start #${startTarget.booking_id} (${startMeter})`,
+        payload: { start_meter: Number(startMeter) },
+      });
+      refreshQueue();
+      setStartTarget(null);
+      setStartMeter("");
+      setToast("नेटवर्क कमज़ोर — फोन में सेव हुआ, ऑनलाइन होने पर भेजा जाएगा");
+      return;
+    }
     await api.startJob(startTarget.booking_id, {
       start_meter: Number(startMeter),
     });
@@ -89,6 +172,27 @@ export default function OperatorPage() {
   const handleCompleteJob = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!completeTarget) return;
+    if (effectiveOffline) {
+      enqueueOfflineEntry({
+        kind: "complete_job",
+        bookingId: completeTarget.booking_id,
+        label: `Complete #${completeTarget.booking_id} (${acresCovered} ac)`,
+        payload: {
+          end_meter: Number(endMeter),
+          acres_covered: Number(acresCovered),
+          stuck_minutes: Number(stuckMinutes) || 0,
+        },
+      });
+      refreshQueue();
+      setCompleteTarget(null);
+      setEndMeter("");
+      setAcresCovered("");
+      setStuckMinutes("0");
+      setPhotoPreview(null);
+      setPhotoName("");
+      setToast("नेटवर्क कमज़ोर — काम फोन में सेव हुआ, सिंक बाकी है");
+      return;
+    }
     await api.completeJob(completeTarget.booking_id, {
       end_meter: Number(endMeter),
       acres_covered: Number(acresCovered),
@@ -118,13 +222,26 @@ export default function OperatorPage() {
 
   const handleDieselSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    await api.logDiesel({
+    const payload = {
       resource_id: Number(dieselForm.resource_id),
       booking_id: dieselForm.booking_id ? Number(dieselForm.booking_id) : undefined,
       liters: Number(dieselForm.liters),
       cost_paise: dieselForm.cost_rupees ? Math.round(Number(dieselForm.cost_rupees) * 100) : undefined,
       note: dieselForm.note,
-    });
+    };
+    if (effectiveOffline) {
+      enqueueOfflineEntry({
+        kind: "diesel",
+        label: `Diesel ${payload.liters}L`,
+        payload,
+      });
+      refreshQueue();
+      setDieselOpen(false);
+      setDieselForm({ resource_id: 1, booking_id: 0, liters: "", cost_rupees: "", note: "" });
+      setToast("डीज़ल एंट्री फोन में सेव हुई (Offline queued)");
+      return;
+    }
+    await api.logDiesel(payload);
     setDieselOpen(false);
     setDieselForm({ resource_id: 1, booking_id: 0, liters: "", cost_rupees: "", note: "" });
     setToast("डीज़ल एंट्री सेव हो गई (Diesel fill logged)");
@@ -180,6 +297,52 @@ export default function OperatorPage() {
           </>
         }
       />
+
+      {/* Offline-First Queue Bar */}
+      <div
+        className={cn(
+          "mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs",
+          effectiveOffline
+            ? "border-harvest-300 bg-harvest-50 text-harvest-900"
+            : "border-soil-200 bg-white text-soil-700"
+        )}
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <WifiOff className={cn("h-4 w-4", effectiveOffline ? "text-harvest-700" : "text-soil-400")} />
+          <span className="font-semibold">
+            {effectiveOffline
+              ? "Offline mode — entries save on phone and send later"
+              : "Online — weak network entries queue automatically"}
+          </span>
+          {offlineQueue.length > 0 && (
+            <Badge className="border-harvest-300 bg-harvest-100 text-harvest-900">
+              {offlineQueue.length} pending sync
+            </Badge>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="inline-flex cursor-pointer items-center gap-1.5 font-medium">
+            <input
+              type="checkbox"
+              checked={simulateOffline}
+              onChange={(e) => setSimulateOffline(e.target.checked)}
+              className="h-3.5 w-3.5 rounded border-soil-300 text-harvest-700"
+            />
+            Simulate weak network
+          </label>
+          {offlineQueue.length > 0 && !effectiveOffline && (
+            <button
+              type="button"
+              disabled={syncing}
+              onClick={syncOfflineQueue}
+              className="btn-primary px-3 py-1.5 text-xs"
+            >
+              <RefreshCw className={cn("h-3.5 w-3.5", syncing && "animate-spin")} />
+              Sync Now
+            </button>
+          )}
+        </div>
+      </div>
 
       {createdBill && (
         <div className="mb-5 rounded-2xl border border-dharti-300 bg-dharti-50 p-4">
@@ -338,6 +501,18 @@ export default function OperatorPage() {
                     {job.bill_id && <span>• Bill #{job.bill_id}</span>}
                   </div>
                 )}
+
+                <div className="flex items-center justify-between pt-1 text-xs font-semibold text-dharti-800">
+                  <Link href={`/jobs/${job.booking_id}`} className="hover:underline">
+                    Full job record →
+                  </Link>
+                  <Link
+                    href="/confirm/demo-bk-1001"
+                    className="inline-flex items-center gap-1 text-soil-600 hover:text-dharti-800 hover:underline"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" /> Farmer SMS link
+                  </Link>
+                </div>
               </div>
             </div>
           ))}

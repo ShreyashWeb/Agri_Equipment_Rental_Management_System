@@ -28,7 +28,9 @@ By default, `NEXT_PUBLIC_USE_MOCK=true` so you can immediately explore every rol
 4. All API calls automatically attach `Authorization: Bearer <Firebase ID token>`.
 
 All backend contract types and mock data live in three files for easy swapping:
-- [`src/lib/types.ts`](./src/lib/types.ts) — exact field names matching the Project Guide (money in **paise**, ISO timestamps with `+05:30`, zero GST).
+- [`src/lib/types.ts`](./src/lib/types.ts) — exact field names matching the Project Guide & Frontend Design doc (money in **paise**, ISO `+05:30`, zero GST, CRM ticket stages).
+- [`src/lib/permissions.ts`](./src/lib/permissions.ts) — role permissions & scope (`view_reports`, `view_dues`, `view_jobs`, etc.) powering the single dashboard widget registry in `src/components/widgets/DashboardWidgets.tsx`.
+- [`src/lib/offline-queue.ts`](./src/lib/offline-queue.ts) — `localStorage` outbox for weak-network operator entries with auto-sync.
 - [`src/lib/mock-data.ts`](./src/lib/mock-data.ts) — single source of dummy data for mock mode.
 - [`src/lib/api.ts`](./src/lib/api.ts) — unified API adapter switching cleanly between mock and live FastAPI.
 
@@ -39,11 +41,14 @@ All backend contract types and mock data live in three files for easy swapping:
 | Screen | Route | Owner | Manager | Staff | Operator |
 | --- | --- | :---: | :---: | :---: | :---: |
 | Login (Firebase + Demo Switcher) | `/login` | Yes | Yes | Yes | Yes |
-| Business Dashboard | `/dashboard` | Yes | Yes | — | — |
+| Business Dashboard (permission-gated widgets) | `/dashboard` | Yes | Yes | — | — |
+| CRM Requests Queue (stages + rain/cancel reason) | `/requests` | — | Yes | Yes | — |
 | Farmers & Saved Fields (acres/bigha) | `/farmers` | — | Yes | Yes | — |
 | Booking (free slots + 409 conflict handler) | `/bookings` | — | Yes | Yes | — |
 | Schedule & Fair Queue (priority reason) | `/schedule` | — | Yes | Yes | Own jobs |
-| Operator Field Screen (phone-first, हिंदी) | `/operator` | — | Diesel | — | Yes |
+| Operator Field Screen (offline-safe, हिंदी) | `/operator` | — | Diesel | — | Yes |
+| Operator Job Record Detail | `/jobs/[id]` | — | Yes | — | Yes |
+| Public Farmer SMS Confirmation (no login) | `/confirm/[token]` | — | Preview | Preview | Preview |
 | Small Tools (deposit, late fee, damage) | `/tools` | — | Yes | Yes | — |
 | Bills & Payments (Cash/UPI, part pay, No GST) | `/bills` | View | Yes | Yes | — |
 | Unified Request Inbox *(good-to-have)* | `/inbox` | — | Yes | Yes | — |

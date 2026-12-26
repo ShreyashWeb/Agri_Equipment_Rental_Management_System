@@ -9,7 +9,9 @@ import {
   DEMO_USERS,
   INITIAL_ALERTS,
   INITIAL_BILLS,
+  INITIAL_CRM_TICKETS,
   INITIAL_FARMERS,
+  INITIAL_FARMER_CONFIRMS,
   INITIAL_INBOX,
   INITIAL_JOBS,
   INITIAL_PAYROLL,
@@ -31,10 +33,13 @@ import type {
   CreateFarmerRequest,
   CreateFieldRequest,
   CreatePaymentRequest,
+  CrmBookingTicket,
+  CrmTicketStage,
   DashboardRange,
   DashboardResponse,
   DieselEntryRequest,
   Farmer,
+  FarmerConfirmDetails,
   Field,
   InboxMessage,
   JobRecord,
@@ -72,6 +77,8 @@ export class ApiError extends Error {
 // ---------- In-memory mock database (cloned once per browser session) ----------
 const mockState: {
   farmers: Farmer[];
+  crmTickets: CrmBookingTicket[];
+  farmerConfirms: Record<string, FarmerConfirmDetails>;
   resources: Resource[];
   schedule: ScheduleResponse;
   jobs: JobRecord[];
@@ -84,6 +91,8 @@ const mockState: {
   nextId: number;
 } = {
   farmers: structuredClone(INITIAL_FARMERS),
+  crmTickets: structuredClone(INITIAL_CRM_TICKETS),
+  farmerConfirms: structuredClone(INITIAL_FARMER_CONFIRMS),
   resources: structuredClone(INITIAL_RESOURCES),
   schedule: structuredClone(INITIAL_SCHEDULE),
   jobs: structuredClone(INITIAL_JOBS),
@@ -725,5 +734,108 @@ export const api = {
     if (!USE_MOCK) return;
     const alert = mockState.alerts.find((a) => a.id === id);
     if (alert) alert.resolved = true;
+  },
+
+  // ---------- CRM Booking Tickets (Frontend Design Doc Section 5 & 7) ----------
+  async getCrmTickets(stage?: CrmTicketStage | "all"): Promise<CrmBookingTicket[]> {
+    if (!USE_MOCK) {
+      const qs = stage && stage !== "all" ? `?status=${encodeURIComponent(stage)}` : "";
+      return request<CrmBookingTicket[]>(`/bookings${qs}`);
+    }
+    await delay(140);
+    const ordered = [...mockState.crmTickets].sort(
+      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    );
+    if (!stage || stage === "all") return structuredClone(ordered);
+    return structuredClone(ordered.filter((t) => t.status === stage));
+  },
+
+  async assignCrmTicket(
+    id: string,
+    payload: { machine: string; operator: string; notes?: string }
+  ): Promise<CrmBookingTicket> {
+    if (!USE_MOCK) {
+      return request<CrmBookingTicket>(`/assignments`, {
+        method: "POST",
+        body: JSON.stringify({ booking_id: id, ...payload }),
+      });
+    }
+    await delay(180);
+    const ticket = mockState.crmTickets.find((t) => t.id === id);
+    if (!ticket) throw new ApiError(404, "Ticket not found");
+    ticket.status = "request_in_progress";
+    ticket.assigned_machine = payload.machine;
+    ticket.assigned_operator = payload.operator;
+    ticket.confirm_token = ticket.confirm_token || `demo-${id.toLowerCase()}`;
+    if (payload.notes) ticket.notes = payload.notes;
+    return structuredClone(ticket);
+  },
+
+  async updateTicketReason(
+    id: string,
+    payload: { kind: "rain_delay" | "cancel"; reason: string }
+  ): Promise<CrmBookingTicket> {
+    if (!USE_MOCK) {
+      return request<CrmBookingTicket>(`/bookings/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          status: payload.kind === "cancel" ? "cancelled" : undefined,
+          rain_delay_reason: payload.kind === "rain_delay" ? payload.reason : undefined,
+          cancellation_reason: payload.kind === "cancel" ? payload.reason : undefined,
+        }),
+      });
+    }
+    await delay(180);
+    const ticket = mockState.crmTickets.find((t) => t.id === id);
+    if (!ticket) throw new ApiError(404, "Ticket not found");
+    if (payload.kind === "rain_delay") {
+      ticket.rain_delay_reason = payload.reason;
+    } else {
+      ticket.status = "cancelled";
+      ticket.cancellation_reason = payload.reason;
+    }
+    return structuredClone(ticket);
+  },
+
+  // ---------- Public Farmer SMS/WhatsApp Confirmation Link (/confirm/[token]) ----------
+  async getFarmerConfirmByToken(token: string): Promise<FarmerConfirmDetails> {
+    if (!USE_MOCK) {
+      return request<FarmerConfirmDetails>(`/jobs/confirm/${encodeURIComponent(token)}`);
+    }
+    await delay(160);
+    const found =
+      mockState.farmerConfirms[token] ??
+      Object.values(mockState.farmerConfirms)[0];
+    if (!found) throw new ApiError(404, "Confirmation link expired or invalid");
+    return structuredClone({ ...found, token });
+  },
+
+  async submitFarmerConfirmByToken(
+    token: string,
+    payload: { action: "confirm" | "dispute"; note?: string }
+  ): Promise<FarmerConfirmDetails> {
+    if (!USE_MOCK) {
+      return request<FarmerConfirmDetails>(`/jobs/confirm/${encodeURIComponent(token)}`, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+    }
+    await delay(220);
+    const existing =
+      mockState.farmerConfirms[token] ??
+      mockState.farmerConfirms["demo-bk-1001"];
+    if (!existing) throw new ApiError(404, "Confirmation link not found");
+    if (payload.action === "confirm") {
+      existing.confirmed = true;
+      existing.dispute_note = undefined;
+      const ticket = mockState.crmTickets.find((t) => t.id === existing.booking_id);
+      if (ticket) {
+        ticket.status = "completed";
+        ticket.bill_amount_paise = existing.backend_bill_paise;
+      }
+    } else {
+      existing.dispute_note = payload.note || "Farmer requested meter/area check";
+    }
+    return structuredClone({ ...existing, token });
   },
 };

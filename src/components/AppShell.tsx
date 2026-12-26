@@ -15,9 +15,12 @@ import {
   Users,
   Wrench,
   Droplets,
+  Languages,
   Sprout,
+  Inbox,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
+import { useLanguage } from "@/lib/i18n";
 import { cn, ROLE_META } from "@/lib/format";
 import type { UserRole } from "@/lib/types";
 import { LoadingState } from "./ui";
@@ -31,15 +34,16 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { href: "/dashboard", label: "Dashboard", icon: BarChart3, roles: ["owner", "manager"] },
-  { href: "/bookings", label: "Bookings", icon: ClipboardList, roles: ["manager", "staff"] },
-  { href: "/schedule", label: "Schedule", labelHi: "शेड्यूल", icon: CalendarClock, roles: ["manager", "staff", "operator"] },
-  { href: "/farmers", label: "Farmers", icon: Users, roles: ["manager", "staff"] },
+  { href: "/dashboard", label: "Dashboard", labelHi: "डैशबोर्ड", icon: BarChart3, roles: ["owner", "manager"] },
+  { href: "/requests", label: "Requests", labelHi: "अनुरोध", icon: Inbox, roles: ["manager", "staff"] },
+  { href: "/bookings", label: "New Booking", labelHi: "नई बुकिंग", icon: ClipboardList, roles: ["manager", "staff"] },
+  { href: "/schedule", label: "Calendar", labelHi: "कैलेंडर", icon: CalendarClock, roles: ["manager", "staff", "operator"] },
+  { href: "/farmers", label: "Farmers", labelHi: "किसान", icon: Users, roles: ["manager", "staff"] },
   { href: "/operator", label: "My Jobs", labelHi: "मेरे काम", icon: Tractor, roles: ["operator", "manager"] },
-  { href: "/tools", label: "Small Tools", icon: Droplets, roles: ["staff", "manager"] },
-  { href: "/bills", label: "Bills & Dues", icon: ReceiptIndianRupee, roles: ["owner", "manager", "staff"] },
-  { href: "/inbox", label: "Inbox", icon: MessageSquare, roles: ["manager", "staff"] },
-  { href: "/maintenance", label: "Maintenance", icon: Wrench, roles: ["owner", "manager"] },
+  { href: "/tools", label: "Small Tools", labelHi: "उपकरण", icon: Droplets, roles: ["staff", "manager"] },
+  { href: "/bills", label: "Ledger & Bills", labelHi: "बिल व बकाया", icon: ReceiptIndianRupee, roles: ["owner", "manager", "staff"] },
+  { href: "/inbox", label: "WhatsApp Inbox", labelHi: "इनबॉक्स", icon: MessageSquare, roles: ["manager", "staff"] },
+  { href: "/maintenance", label: "Maintenance", labelHi: "रखरखाव", icon: Wrench, roles: ["owner", "manager"] },
 ];
 
 export function AppShell({
@@ -50,6 +54,7 @@ export function AppShell({
   allowedRoles?: UserRole[];
 }) {
   const { user, loading, isDemoMode, logout, switchDemoRole } = useAuth();
+  const { lang, toggleLang } = useLanguage();
   const pathname = usePathname();
   const router = useRouter();
 
@@ -102,10 +107,7 @@ export function AppShell({
                 )}
               >
                 <Icon className={cn("h-4 w-4", active ? "text-dharti-800" : "text-dharti-300")} />
-                <span>{item.label}</span>
-                {item.labelHi && user.role === "operator" && (
-                  <span className="ml-auto font-hindi text-xs opacity-80">{item.labelHi}</span>
-                )}
+                <span>{lang === "hi" && item.labelHi ? item.labelHi : item.label}</span>
               </Link>
             );
           })}
@@ -140,6 +142,16 @@ export function AppShell({
             </div>
           )}
 
+          <div className="mb-3 flex items-center justify-between">
+            <span className="text-[11px] text-dharti-200">{user.scope}</span>
+            <button
+              type="button"
+              onClick={toggleLang}
+              className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2 py-1 text-[11px] font-bold text-white hover:bg-white/20"
+            >
+              <Languages className="h-3 w-3" /> {lang === "hi" ? "EN" : "हिंदी"}
+            </button>
+          </div>
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-white">{user.name}</p>
@@ -174,6 +186,13 @@ export function AppShell({
           </div>
         </div>
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleLang}
+            className="rounded-lg border border-soil-200 bg-soil-50 px-2 py-1.5 text-[11px] font-bold text-dharti-800"
+          >
+            {lang === "hi" ? "EN" : "हिंदी"}
+          </button>
           {isDemoMode && (
             <select
               value={user.role}

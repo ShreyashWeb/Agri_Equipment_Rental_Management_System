@@ -4,6 +4,23 @@
 
 export type UserRole = "owner" | "manager" | "staff" | "operator";
 
+export type CrmTicketStage =
+  | "registration_initiated"
+  | "request_in_progress"
+  | "completed"
+  | "cancelled";
+
+export type PermissionKey =
+  | "view_jobs"
+  | "view_dues"
+  | "view_reports"
+  | "view_requests"
+  | "manage_bookings"
+  | "manage_tools"
+  | "view_maintenance"
+  | "log_diesel"
+  | "report_breakdown";
+
 export type ServiceCode =
   | "rotavator"
   | "seed_drill"
@@ -30,8 +47,52 @@ export interface MeResponse {
   id: number;
   name: string;
   role: UserRole;
+  permissions: PermissionKey[];
+  scope: string;
   email?: string;
   phone?: string;
+}
+
+export interface CrmBookingTicket {
+  id: string; // e.g. "BK-1001"
+  farmer: { id: string; name: string; village: string; phone?: string };
+  field: { id: string; label?: string; area_acres: number; crop: string };
+  service: ServiceCode;
+  requested_date: string;
+  status: CrmTicketStage;
+  payment_status: BillStatus;
+  created_at: string;
+  source: "call" | "missed_call" | "whatsapp";
+  assigned_machine?: string;
+  assigned_operator?: string;
+  rain_delay_reason?: string;
+  cancellation_reason?: string;
+  bill_id?: number;
+  bill_amount_paise?: number;
+  confirm_token?: string;
+  notes?: string;
+}
+
+export interface FarmerConfirmDetails {
+  token: string;
+  booking_id: string;
+  farmer_name: string;
+  village: string;
+  field_label: string;
+  area_acres: number;
+  crop: string;
+  service: ServiceCode;
+  machine_name: string;
+  operator_name: string;
+  job_date: string;
+  start_meter: number;
+  end_meter: number;
+  acres_covered: number;
+  stuck_minutes: number;
+  photo_captured: boolean;
+  backend_bill_paise: number;
+  confirmed: boolean;
+  dispute_note?: string;
 }
 
 export interface Village {
