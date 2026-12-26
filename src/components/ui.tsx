@@ -1,8 +1,9 @@
 "use client";
 
 import React from "react";
-import { AlertTriangle, Inbox, Loader2, X } from "lucide-react";
+import { AlertTriangle, Inbox, X } from "lucide-react";
 import { cn } from "@/lib/format";
+import { SplashLoader } from "./SplashLoader";
 
 export function Badge({
   children,
@@ -55,12 +56,7 @@ export function PageHeader({
 }
 
 export function LoadingState({ label = "Loading..." }: { label?: string }) {
-  return (
-    <div className="card flex flex-col items-center justify-center gap-3 py-16 text-soil-600">
-      <Loader2 className="h-7 w-7 animate-spin text-dharti-700" />
-      <p className="text-sm font-medium">{label}</p>
-    </div>
-  );
+  return <SplashLoader fullScreen={false} label={label} />;
 }
 
 export function ErrorState({

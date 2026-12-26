@@ -23,7 +23,7 @@ import { useAuth } from "@/lib/auth-context";
 import { useLanguage } from "@/lib/i18n";
 import { cn, ROLE_META } from "@/lib/format";
 import type { UserRole } from "@/lib/types";
-import { LoadingState } from "./ui";
+import { SplashLoader } from "./SplashLoader";
 
 interface NavItem {
   href: string;
@@ -65,11 +65,7 @@ export function AppShell({
   }, [loading, user, router]);
 
   if (loading) {
-    return (
-      <div className="mx-auto max-w-5xl p-6">
-        <LoadingState label="Checking your Dharti account..." />
-      </div>
-    );
+    return <SplashLoader fullScreen label="Grow Smarter • Checking account..." />;
   }
 
   if (!user) return null;
