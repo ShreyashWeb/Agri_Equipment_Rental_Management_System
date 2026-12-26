@@ -14,22 +14,35 @@ from app.services.travel import get_travel_minutes, haversine_km
 from app.timeutil import IST, now_utc, to_ist
 
 
-def _pick_best_fit(
+def _pick_best_fit_with_reason(
     db: Session,
     candidates: list[Resource],
     *,
     period_start: datetime,
     target_village: Village | None,
     exclude_booking_id: int | None,
-) -> Resource:
+) -> tuple[Resource, dict]:
     """Rank available resources using a deterministic Best-Fit Fleet Allocation score:
       1. Service headroom (prefer healthy tractors/harvesters far from service due)
       2. Daily load balancing (spread work fairly across all tractors, implements, operators)
       3. Same-village clustering (prefer a machine/operator finishing in the same village within 90 min)
       4. Recent operator GPS proximity to target village (within 3 hours)
+
+    Returns (best_resource, reason_dict).
     """
     if len(candidates) == 1:
-        return candidates[0]
+        only = candidates[0]
+        tags = ["Only available unit for this slot"]
+        if only.next_service_hours is not None:
+            rem = float(only.next_service_hours - only.engine_hours)
+            if rem > 0:
+                tags.append(f"{int(round(rem))}h service headroom")
+        return only, {
+            "resource_name": only.name,
+            "kind": only.kind,
+            "candidates_considered": 1,
+            "reason": " • ".join(tags),
+        }
 
     candidate_ids = [c.id for c in candidates]
     day_ist = to_ist(period_start).date()
@@ -73,6 +86,7 @@ def _pick_best_fit(
             same_village_nearby.add(rid)
 
     now = now_utc()
+    gps_distances: dict[int, float] = {}
 
     def _rank_key(res: Resource) -> tuple[float, float, int]:
         score = 0.0
@@ -108,15 +122,59 @@ def _pick_best_fit(
             dist_km = haversine_km(
                 float(res.last_lat), float(res.last_lng), float(target_village.lat), float(target_village.lng)
             )
+            gps_distances[res.id] = dist_km
             score += max(0.0, 20.0 - dist_km * 2.0)
 
         # Higher score first; tie-break by lower engine_hours, then lower id
         return (-score, float(res.engine_hours), res.id)
 
-    return min(candidates, key=_rank_key)
+    best = min(candidates, key=_rank_key)
+
+    tags: list[str] = []
+    if best.id in same_village_nearby:
+        tags.append("Same-village cluster (saves travel)")
+    if best.id in gps_distances:
+        tags.append(f"{gps_distances[best.id]:.1f} km from village (live GPS)")
+    jobs_today = day_jobs.get(best.id, 0)
+    tags.append(f"{jobs_today} job{'s' if jobs_today != 1 else ''} today")
+    if best.next_service_hours is not None:
+        rem = float(best.next_service_hours - best.engine_hours)
+        if rem > 15:
+            tags.append(f"{int(round(rem))}h service headroom")
+        elif rem > 0:
+            tags.append(f"{int(round(rem))}h to service")
+        else:
+            tags.append("Service due")
+    if not tags:
+        tags.append("Lowest engine hours")
+
+    return best, {
+        "resource_name": best.name,
+        "kind": best.kind,
+        "candidates_considered": len(candidates),
+        "reason": " • ".join(tags),
+    }
 
 
-def find_free_resources(
+def _pick_best_fit(
+    db: Session,
+    candidates: list[Resource],
+    *,
+    period_start: datetime,
+    target_village: Village | None,
+    exclude_booking_id: int | None,
+) -> Resource:
+    best, _ = _pick_best_fit_with_reason(
+        db,
+        candidates,
+        period_start=period_start,
+        target_village=target_village,
+        exclude_booking_id=exclude_booking_id,
+    )
+    return best
+
+
+def find_free_resources_explained(
     db: Session,
     *,
     required_kinds: list[str],
@@ -124,14 +182,12 @@ def find_free_resources(
     period_end: datetime,
     exclude_booking_id: int | None = None,
     target_village_id: int | None = None,
-) -> tuple[list[Resource] | None, str | None]:
-    """Pick the best-fit available resource per required kind for [period_start, period_end).
-
-    Returns (resources, None) on success, or (None, missing_kind) if any kind has no free resource.
-    """
+) -> tuple[list[Resource] | None, str | None, list[dict]]:
+    """Pick the best-fit available resource per required kind, returning human-readable reasons."""
     period = Range(period_start, period_end, bounds="[)")
     target_village = db.get(Village, target_village_id) if target_village_id is not None else None
     chosen: list[Resource] = []
+    reasons: list[dict] = []
     chosen_ids: set[int] = set()
 
     for kind in required_kinds:
@@ -157,8 +213,8 @@ def find_free_resources(
 
         candidates = list(db.scalars(stmt).all())
         if not candidates:
-            return None, kind
-        best = _pick_best_fit(
+            return None, kind, []
+        best, reason = _pick_best_fit_with_reason(
             db,
             candidates,
             period_start=period_start,
@@ -166,9 +222,34 @@ def find_free_resources(
             exclude_booking_id=exclude_booking_id,
         )
         chosen.append(best)
+        reasons.append(reason)
         chosen_ids.add(best.id)
 
-    return chosen, None
+    return chosen, None, reasons
+
+
+def find_free_resources(
+    db: Session,
+    *,
+    required_kinds: list[str],
+    period_start: datetime,
+    period_end: datetime,
+    exclude_booking_id: int | None = None,
+    target_village_id: int | None = None,
+) -> tuple[list[Resource] | None, str | None]:
+    """Pick the best-fit available resource per required kind for [period_start, period_end).
+
+    Returns (resources, None) on success, or (None, missing_kind) if any kind has no free resource.
+    """
+    chosen, missing, _ = find_free_resources_explained(
+        db,
+        required_kinds=required_kinds,
+        period_start=period_start,
+        period_end=period_end,
+        exclude_booking_id=exclude_booking_id,
+        target_village_id=target_village_id,
+    )
+    return chosen, missing
 
 
 def _snap_up_to_slot(dt: datetime, slot_minutes: int) -> datetime:

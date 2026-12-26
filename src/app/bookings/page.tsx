@@ -148,7 +148,12 @@ function BookingsContent() {
               simulate_conflict: USE_MOCK && simulateConflict && !skipConflictDemo,
             };
       const res = await api.createBooking(payload as Parameters<typeof api.createBooking>[0]);
-      setConfirmed(res);
+      setConfirmed({
+        ...res,
+        farmer_name: res.farmer_name ?? selectedFarmer.name,
+        field_label: res.field_label ?? selectedField.label,
+        village: res.village ?? selectedField.village ?? selectedFarmer.village,
+      });
       setToast(`Booking #${res.id} confirmed — Hindi WhatsApp message queued!`);
     } catch (e) {
       if (e instanceof ApiError && e.status === 409 && e.data) {
@@ -435,6 +440,34 @@ function BookingsContent() {
                     </span>
                   </div>
                 </div>
+
+                {confirmed.allocation_reasons && confirmed.allocation_reasons.length > 0 && (
+                  <div className="mt-4 rounded-xl border border-dharti-200 bg-white p-3.5">
+                    <p className="mb-2 inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-dharti-800">
+                      <Sparkles className="h-3.5 w-3.5" /> Best-Fit Fleet Allocation
+                    </p>
+                    <div className="space-y-2">
+                      {confirmed.allocation_reasons.map((item) => (
+                        <div
+                          key={`${item.kind}-${item.resource_name}`}
+                          className="rounded-lg border border-soil-100 bg-soil-50/70 px-3 py-2 text-xs"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-soil-900">
+                              {item.resource_name}
+                            </span>
+                            <span className="rounded-full bg-dharti-100 px-2 py-0.5 text-[10px] font-semibold text-dharti-800">
+                              {item.candidates_considered > 1
+                                ? `Best of ${item.candidates_considered} free`
+                                : "1 free"}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-[11px] text-soil-600">{item.reason}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {confirmed.hindi_confirmation && (
                   <div className="mt-5 rounded-xl border border-dharti-200 bg-white p-4">

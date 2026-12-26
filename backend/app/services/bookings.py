@@ -14,7 +14,11 @@ from app.errors import ApiError
 from app.models.booking import Booking, BookingResource
 from app.models.core import Farmer, Field, Resource, Service, User
 from app.services.audit import log_audit
-from app.services.availability import find_free_resources, find_next_free_slot
+from app.services.availability import (
+    find_free_resources,
+    find_free_resources_explained,
+    find_next_free_slot,
+)
 from app.services.notifications import booking_confirmation_hindi, queue_notification
 from app.services.pricing import compute_booking_plan
 from app.timeutil import IST, ist_iso, now_utc
@@ -139,6 +143,7 @@ def create_booking(
             "travel_minutes": booking.travel_minutes,
             "estimate_paise": booking.estimate_paise,
             "resources": [],
+            "allocation_reasons": [],
             "hindi_message": hindi,
             "suggestion": None,
         }
@@ -148,11 +153,12 @@ def create_booking(
 
     booking: Booking | None = None
     chosen: list[Resource] = []
+    chosen_reasons: list[dict] = []
     last_missing = plan.required_kinds[0] if plan.required_kinds else "resource"
 
     target_village_id = field.village_id if field is not None else farmer.village_id
     for _ in range(3):
-        resources, missing_kind = find_free_resources(
+        resources, missing_kind, reasons = find_free_resources_explained(
             db,
             required_kinds=plan.required_kinds,
             period_start=period_start,
@@ -204,6 +210,7 @@ def create_booking(
                 db.flush()
                 booking = candidate
                 chosen = resources
+                chosen_reasons = reasons
                 break
         except IntegrityError as exc:
             if "no_overlap" not in str(exc.orig):
@@ -241,6 +248,7 @@ def create_booking(
         "travel_minutes": booking.travel_minutes,
         "estimate_paise": booking.estimate_paise,
         "resources": [r.name for r in chosen],
+        "allocation_reasons": chosen_reasons,
         "hindi_message": hindi,
         "suggestion": suggestion,
     }

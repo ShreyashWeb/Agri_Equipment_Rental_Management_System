@@ -39,6 +39,13 @@ class SuggestionOut(BaseModel):
     next_free: IstDatetime | None = None
 
 
+class AllocationReasonOut(BaseModel):
+    resource_name: str
+    kind: str
+    candidates_considered: int
+    reason: str
+
+
 class BookingCreateOut(BaseModel):
     id: int
     status: str
@@ -47,6 +54,7 @@ class BookingCreateOut(BaseModel):
     travel_minutes: int
     estimate_paise: int
     resources: list[str]
+    allocation_reasons: list[AllocationReasonOut] = []
     hindi_message: str
     suggestion: SuggestionOut | None = None
 

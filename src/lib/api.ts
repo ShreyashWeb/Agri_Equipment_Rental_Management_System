@@ -375,10 +375,14 @@ export const api = {
   // POST /bookings (handles 409 slot_taken)
   async createBooking(payload: CreateBookingRequest): Promise<BookingResponse> {
     if (!shouldUseMock()) {
-      return request<BookingResponse>("/bookings", {
+      const raw = await request<BookingResponse>("/bookings", {
         method: "POST",
         body: JSON.stringify(payload),
       });
+      return {
+        ...raw,
+        hindi_confirmation: raw.hindi_confirmation ?? raw.hindi_message,
+      };
     }
     await delay(260);
     if (payload.simulate_conflict) {

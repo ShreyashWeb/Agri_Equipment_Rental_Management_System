@@ -210,12 +210,21 @@ export interface CreateBookingRequest {
   simulate_conflict?: boolean; // dev/demo helper when in mock mode
 }
 
+export interface AllocationReason {
+  resource_name: string;
+  kind: string;
+  candidates_considered: number;
+  reason: string;
+}
+
 export interface BookingResponse {
   id: number;
   status: BookingStatus;
   estimate_paise: number;
   resources: string[];
+  allocation_reasons?: AllocationReason[];
   hindi_confirmation?: string;
+  hindi_message?: string;
   start_at: string;
   end_at?: string;
   farmer_name?: string;
