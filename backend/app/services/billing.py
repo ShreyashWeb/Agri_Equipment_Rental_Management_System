@@ -5,17 +5,20 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.errors import ApiError
+from app.models.booking import Booking
 from app.models.core import Farmer, User
 from app.models.money import Bill, Payment
 from app.models.work import JobRecord
 from app.services.audit import log_audit
 from app.services.notifications import due_reminder_hindi, queue_notification
+from app.timeutil import ist_iso
 
 
 def list_bills(db: Session, *, status: str | None = None) -> list[dict]:
     stmt = (
-        select(Bill, Farmer)
+        select(Bill, Farmer, Booking.service)
         .join(Farmer, Farmer.id == Bill.farmer_id)
+        .join(Booking, Booking.id == Bill.booking_id)
         .options(selectinload(Farmer.village))
         .order_by(Bill.created_at.desc(), Bill.id.desc())
     )
@@ -28,14 +31,17 @@ def list_bills(db: Session, *, status: str | None = None) -> list[dict]:
             "booking_id": bill.booking_id,
             "farmer_id": bill.farmer_id,
             "farmer": farmer.name,
+            "farmer_phone": farmer.phone,
             "village": farmer.village.name if farmer.village else None,
+            "service": service_code,
+            "date": ist_iso(bill.created_at)[:10],
             "total_paise": bill.total_paise,
             "paid_paise": bill.paid_paise,
             "due_paise": bill.due_paise,
             "status": bill.status,
             "created_at": bill.created_at,
         }
-        for bill, farmer in rows
+        for bill, farmer, service_code in rows
     ]
 
 
@@ -50,6 +56,7 @@ def get_bill_detail(db: Session, *, bill_id: int) -> dict:
 
     farmer = db.scalar(select(Farmer).options(selectinload(Farmer.village)).where(Farmer.id == bill.farmer_id))
     assert farmer is not None
+    booking = db.get(Booking, bill.booking_id)
     job = db.scalar(select(JobRecord).where(JobRecord.booking_id == bill.booking_id))
 
     return {
@@ -57,7 +64,10 @@ def get_bill_detail(db: Session, *, bill_id: int) -> dict:
         "booking_id": bill.booking_id,
         "farmer_id": bill.farmer_id,
         "farmer": farmer.name,
+        "farmer_phone": farmer.phone,
         "village": farmer.village.name if farmer.village else None,
+        "service": booking.service if booking else "seed_drill",
+        "date": ist_iso(bill.created_at)[:10],
         "stuck_minutes": job.stuck_minutes if job else 0,
         "stuck_waived_minutes": job.stuck_waived_minutes if job else 0,
         "lines": [

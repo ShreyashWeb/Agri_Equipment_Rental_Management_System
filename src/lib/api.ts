@@ -855,7 +855,24 @@ export const api = {
   async getBills(status?: string): Promise<Bill[]> {
     if (!shouldUseMock()) {
       const qs = status && status !== "all" ? `?status=${encodeURIComponent(status)}` : "";
-      return request<Bill[]>(`/bills${qs}`);
+      const rows = await request<Partial<Bill>[]>(`/bills${qs}`);
+      return (rows ?? []).map((b) => ({
+        id: b.id ?? 0,
+        booking_id: b.booking_id,
+        farmer_id: b.farmer_id ?? 0,
+        farmer: b.farmer ?? "Farmer",
+        farmer_phone: b.farmer_phone ?? "",
+        village: b.village ?? "",
+        date: b.date ?? new Date().toISOString().slice(0, 10),
+        service: b.service ?? "seed_drill",
+        lines: b.lines ?? [],
+        total_paise: b.total_paise ?? 0,
+        paid_paise: b.paid_paise ?? 0,
+        due_paise: b.due_paise ?? 0,
+        status: b.status ?? "unpaid",
+        payments: b.payments ?? [],
+        gst_note: b.gst_note ?? "No GST (agricultural machinery hire)",
+      }));
     }
     await delay(140);
     if (!status || status === "all") return structuredClone(mockState.bills);
@@ -864,7 +881,47 @@ export const api = {
 
   // GET /bills/{id}
   async getBill(id: number): Promise<Bill> {
-    if (!shouldUseMock()) return request<Bill>(`/bills/${id}`);
+    if (!shouldUseMock()) {
+      const raw = await request<
+        Omit<Partial<Bill>, "payments"> & {
+          payments?: {
+            id: number;
+            bill_id: number;
+            amount_paise: number;
+            mode?: string;
+            method?: string;
+            reference?: string;
+            received_at?: string;
+            paid_at?: string;
+          }[];
+        }
+      >(`/bills/${id}`);
+      return {
+        id: raw.id ?? id,
+        booking_id: raw.booking_id,
+        farmer_id: raw.farmer_id ?? 0,
+        farmer: raw.farmer ?? "Farmer",
+        farmer_phone: raw.farmer_phone ?? "",
+        village: raw.village ?? "",
+        date: raw.date ?? new Date().toISOString().slice(0, 10),
+        service: raw.service ?? "seed_drill",
+        lines: raw.lines ?? [],
+        total_paise: raw.total_paise ?? 0,
+        paid_paise: raw.paid_paise ?? 0,
+        due_paise: raw.due_paise ?? 0,
+        status: raw.status ?? "unpaid",
+        payments: (raw.payments ?? []).map((p) => ({
+          id: p.id,
+          bill_id: p.bill_id,
+          amount_paise: p.amount_paise,
+          method: (p.method ?? p.mode ?? "cash") as Bill["payments"][number]["method"],
+          reference: p.reference,
+          paid_at: p.paid_at ?? p.received_at ?? new Date().toISOString(),
+          recorded_by: "Office",
+        })),
+        gst_note: raw.gst_note ?? "No GST (agricultural machinery hire)",
+      };
+    }
     await delay(100);
     const bill = mockState.bills.find((b) => b.id === id);
     if (!bill) throw new ApiError(404, "Bill not found");
@@ -874,10 +931,16 @@ export const api = {
   // POST /payments
   async recordPayment(payload: CreatePaymentRequest): Promise<Bill> {
     if (!shouldUseMock()) {
-      return request<Bill>("/payments", {
+      await request("/payments", {
         method: "POST",
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          bill_id: payload.bill_id,
+          amount_paise: payload.amount_paise,
+          mode: payload.method === "upi" ? "upi" : "cash",
+          reference: payload.reference,
+        }),
       });
+      return api.getBill(payload.bill_id);
     }
     await delay(220);
     const bill = mockState.bills.find((b) => b.id === payload.bill_id);

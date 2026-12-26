@@ -185,8 +185,8 @@ export default function BillsPage() {
                       </p>
                     </td>
                     <td className="px-5 py-3">
-                      <Badge className={SERVICE_META[bill.service].color}>
-                        {SERVICE_META[bill.service].shortLabel}
+                      <Badge className={(SERVICE_META[bill.service] ?? SERVICE_META.seed_drill).color}>
+                        {(SERVICE_META[bill.service] ?? SERVICE_META.seed_drill).shortLabel}
                       </Badge>
                     </td>
                     <td className="px-5 py-3 font-semibold text-soil-900">

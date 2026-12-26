@@ -173,11 +173,15 @@ class BillListItemOut(BaseModel):
     booking_id: int
     farmer_id: int
     farmer: str
+    farmer_phone: str = ""
     village: str | None = None
+    service: str = "seed_drill"
+    date: str = ""
     total_paise: int
     paid_paise: int
     due_paise: int
     status: str
+    gst_note: str = "No GST (agricultural machinery hire)"
     created_at: IstDatetime
 
 
