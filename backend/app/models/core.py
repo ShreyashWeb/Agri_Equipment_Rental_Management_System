@@ -8,7 +8,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
-from app.models._common import now_ts, one_of
+from app.models._common import now_ts, one_of, tstz
 from app.models.enums import (
     AREA_UNITS, RESOURCE_KINDS, RESOURCE_STATUSES, RESOURCE_TYPES, ROLES, SERVICE_CODES, SERVICE_UNITS,
 )
@@ -139,6 +139,12 @@ class Resource(Base):
         one_of("status", RESOURCE_STATUSES),
         CheckConstraint("engine_hours >= 0", name="engine_hours_not_negative"),
         CheckConstraint("(type = 'operator') = (user_id IS NOT NULL)", name="operator_has_user"),
+        CheckConstraint("last_lat IS NULL OR (last_lat >= -90 AND last_lat <= 90)", name="last_lat_valid"),
+        CheckConstraint("last_lng IS NULL OR (last_lng >= -180 AND last_lng <= 180)", name="last_lng_valid"),
+        CheckConstraint(
+            "last_location_stage IS NULL OR last_location_stage IN ('arriving', 'at_start')",
+            name="last_location_stage_valid",
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
@@ -149,5 +155,10 @@ class Resource(Base):
     engine_hours: Mapped[Decimal] = mapped_column(Numeric(8, 1), server_default=text("0"))
     next_service_hours: Mapped[Decimal | None] = mapped_column(Numeric(8, 1))
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), unique=True)  # operator's login
+    last_lat: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+    last_lng: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+    last_location_at: Mapped[datetime | None] = tstz()
+    last_location_stage: Mapped[str | None] = mapped_column(Text)
+    last_location_booking_id: Mapped[int | None] = mapped_column(BigInteger)
 
     user: Mapped[User | None] = relationship()

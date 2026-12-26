@@ -8,10 +8,10 @@
 | farmers | id, name, phone (unique), village_id, group_id, whatsapp_number |
 | farmer_groups | id, name, agreed rates |
 | fields | id, farmer_id, village_id, label, area_acres, crop |
-| resources | id, type (tractor, implement, harvester, tool, operator), name, status, engine_hours, next_service_hours |
+| resources | id, type (tractor, implement, harvester, tool, operator), name, status, engine_hours, next_service_hours, last_lat, last_lng, last_location_at, last_location_stage |
 | bookings | id, farmer_id, field_id, service, requested_at, start_at, end_at, status, priority_reason |
 | booking_resources | booking_id, resource_id, period tstzrange, active |
-| job_records | booking_id (unique), meter_start, meter_end, acres_done, stuck_minutes, photo_url, confirmed_at |
+| job_records | booking_id (unique), meter_start, meter_end, acres_done, stuck_minutes, photo_url, start_lat, start_lng, start_location_at, confirmed_at |
 | diesel_logs | resource_id, booking_id, litres, amount, filled_at, by_user |
 | tool_rentals | booking_id, out_at, due_at, in_at, condition_out, condition_in, deposit_paise, deposit_status (held, settled), deposit_applied_paise, damage_paise, late_fee_paise, refund_paise, settled_at |
 | bills, bill_lines | farmer_id, booking_id, total_paise, paid_paise, due_paise (generated), status |

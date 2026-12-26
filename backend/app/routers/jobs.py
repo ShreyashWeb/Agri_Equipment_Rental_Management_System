@@ -10,14 +10,34 @@ from app.schemas.work import (
     JobCompleteOut,
     JobConfirmIn,
     JobConfirmOut,
+    JobLocationIn,
+    JobLocationOut,
     JobStartIn,
     JobStartOut,
     WaiveStuckIn,
     WaiveStuckOut,
 )
-from app.services.jobs import complete_job, confirm_job, start_job, waive_stuck_time
+from app.services.jobs import complete_job, confirm_job, record_operator_location, start_job, waive_stuck_time
 
 router = APIRouter(tags=["jobs"])
+
+
+@router.post("/jobs/{booking_id}/location", response_model=JobLocationOut)
+def post_job_location(
+    booking_id: int,
+    body: JobLocationIn,
+    user: User = Depends(require("operator")),
+    db: Session = Depends(get_db),
+) -> JobLocationOut:
+    res = record_operator_location(
+        db,
+        booking_id=booking_id,
+        lat=body.lat,
+        lng=body.lng,
+        stage=body.stage,
+        user=user,
+    )
+    return JobLocationOut(**res)
 
 
 @router.post("/jobs/{booking_id}/start", response_model=JobStartOut)
@@ -27,12 +47,21 @@ def post_job_start(
     user: User = Depends(require("operator")),
     db: Session = Depends(get_db),
 ) -> JobStartOut:
-    job = start_job(db, booking_id=booking_id, meter_start=body.meter_start, user=user)
+    job = start_job(
+        db,
+        booking_id=booking_id,
+        meter_start=body.meter_start,
+        user=user,
+        lat=body.lat,
+        lng=body.lng,
+    )
     return JobStartOut(
         booking_id=job.booking_id,
         status="in_progress",
         meter_start=float(job.meter_start),
         started_at=job.started_at,
+        start_lat=float(job.start_lat) if job.start_lat is not None else None,
+        start_lng=float(job.start_lng) if job.start_lng is not None else None,
     )
 
 

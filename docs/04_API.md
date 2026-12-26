@@ -26,7 +26,8 @@ Money is integer paise (270000 = Rs 2,700). Times are ISO 8601 with offset, retu
 | POST /bookings | Create (or add to the waiting queue) | manager, staff |
 | PATCH /bookings/{id} | Reschedule, cancel, priority (reason required for cancel and priority) | manager |
 | GET /schedule?date= | Day view by machine and operator, plus the waiting queue | manager, staff, operator (own jobs only) |
-| POST /jobs/{booking_id}/start | Start meter reading | operator (own job) |
+| POST /jobs/{booking_id}/location | Operator GPS check-in just before starting (`stage=arriving`) or at start | operator (own job) |
+| POST /jobs/{booking_id}/start | Start meter reading (plus optional GPS `lat`, `lng`) | operator (own job) |
 | POST /jobs/{booking_id}/complete | End meter, acres, photo_url, stuck minutes | operator (own job) |
 | POST /jobs/{booking_id}/confirm | Farmer confirms on operator's screen; bill is created | operator (own job) |
 | POST /jobs/{booking_id}/waive-stuck | Waive stuck time from the bill (reason required, audited) | manager |

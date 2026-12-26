@@ -682,6 +682,43 @@ export const api = {
     return structuredClone(mockState.jobs);
   },
 
+  // POST /jobs/{booking_id}/location (operator pre-start or at-start GPS check-in)
+  async shareJobLocation(
+    bookingId: number,
+    payload: { lat: number; lng: number; stage?: "arriving" | "at_start" }
+  ): Promise<{
+    booking_id: number;
+    operator_name: string;
+    stage: string;
+    lat: number;
+    lng: number;
+    distance_km?: number | null;
+    captured_at: string;
+    map_url: string;
+  }> {
+    if (!shouldUseMock()) {
+      return request(`/jobs/${bookingId}/location`, {
+        method: "POST",
+        body: JSON.stringify({
+          lat: payload.lat,
+          lng: payload.lng,
+          stage: payload.stage ?? "arriving",
+        }),
+      });
+    }
+    await delay(150);
+    return {
+      booking_id: bookingId,
+      operator_name: "Operator",
+      stage: payload.stage ?? "arriving",
+      lat: payload.lat,
+      lng: payload.lng,
+      distance_km: 0.3,
+      captured_at: new Date().toISOString(),
+      map_url: `https://www.google.com/maps?q=${payload.lat},${payload.lng}`,
+    };
+  },
+
   // POST /jobs/{booking_id}/start
   async startJob(bookingId: number, payload: StartJobRequest): Promise<JobRecord> {
     if (!shouldUseMock()) {
@@ -689,7 +726,11 @@ export const api = {
         `/jobs/${bookingId}/start`,
         {
           method: "POST",
-          body: JSON.stringify({ meter_start: payload.start_meter }),
+          body: JSON.stringify({
+            meter_start: payload.start_meter,
+            lat: payload.lat,
+            lng: payload.lng,
+          }),
         }
       );
       return {
@@ -1143,6 +1184,7 @@ export const api = {
           maintenance_status: m.maintenance_status ?? "healthy",
         })),
         dues_by_village: duesList,
+        operator_locations: raw.operator_locations ?? [],
         subsidy_claim: raw.subsidy_claim ?? {
           machine: "Combine Harvester 1",
           percent: 40,

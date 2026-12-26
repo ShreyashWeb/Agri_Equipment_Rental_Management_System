@@ -9,9 +9,10 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.models.booking import Booking, BookingResource
-from app.models.core import Farmer, Resource, Village
+from app.models.core import Farmer, Field, Resource, Village
 from app.models.money import Bill
 from app.models.work import Breakdown, DieselLog, ServiceLog, ToolRental
+from app.services.travel import haversine_km
 from app.timeutil import IST, now_utc, to_ist
 
 
@@ -203,6 +204,59 @@ def compute_dashboard(db: Session, *, range_name: str, as_of: datetime | None = 
         for vid, vname, due_sum in due_rows
     ]
 
+    # Operator check-in locations (captured before starting or at job start)
+    op_resources = db.scalars(
+        select(Resource)
+        .where(
+            Resource.type == "operator",
+            Resource.last_lat.is_not(None),
+            Resource.last_lng.is_not(None),
+            Resource.last_location_at.is_not(None),
+        )
+        .order_by(Resource.last_location_at.desc())
+    ).all()
+    operator_locations: list[dict] = []
+    for op in op_resources:
+        lat_f, lng_f = float(op.last_lat), float(op.last_lng)  # type: ignore[arg-type]
+        farmer_name: str | None = None
+        village_name: str | None = None
+        dist_km: float | None = None
+        if op.last_location_booking_id is not None:
+            b = db.get(Booking, op.last_location_booking_id)
+            if b is not None:
+                farmer = db.get(Farmer, b.farmer_id)
+                if farmer is not None:
+                    farmer_name = farmer.name
+                vid = None
+                if b.field_id is not None:
+                    fld = db.get(Field, b.field_id)
+                    if fld is not None:
+                        vid = fld.village_id
+                if vid is None and farmer is not None:
+                    vid = farmer.village_id
+                if vid is not None:
+                    vil = db.get(Village, vid)
+                    if vil is not None:
+                        village_name = vil.name
+                        if vil.lat is not None and vil.lng is not None:
+                            dist_km = round(haversine_km(lat_f, lng_f, float(vil.lat), float(vil.lng)), 2)
+
+        operator_locations.append(
+            {
+                "operator_id": op.id,
+                "operator_name": op.name,
+                "booking_id": op.last_location_booking_id,
+                "farmer_name": farmer_name,
+                "village": village_name,
+                "stage": op.last_location_stage or "at_start",
+                "lat": lat_f,
+                "lng": lng_f,
+                "distance_km": dist_km,
+                "captured_at": op.last_location_at,
+                "map_url": f"https://www.google.com/maps?q={lat_f},{lng_f}",
+            }
+        )
+
     return {
         "range": range_name,
         "from_": start_dt,
@@ -212,6 +266,7 @@ def compute_dashboard(db: Session, *, range_name: str, as_of: datetime | None = 
         "held_deposits_paise": held_deposits_paise,
         "machines": machine_out,
         "dues_by_village": dues_out,
+        "operator_locations": operator_locations,
     }
 
 

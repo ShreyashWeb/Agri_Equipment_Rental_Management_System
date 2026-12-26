@@ -6,12 +6,13 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.errors import ApiError
 from app.models.booking import Booking, BookingResource
-from app.models.core import Farmer, Resource, Service, User
+from app.models.core import Farmer, Field, Resource, Service, User, Village
 from app.models.money import Bill, BillLine
 from app.models.work import Breakdown, DieselLog, JobRecord
 from app.services.audit import log_audit
 from app.services.notifications import breakdown_delay_hindi, queue_notification
 from app.services.pricing import round_paise
+from app.services.travel import haversine_km
 from app.timeutil import now_utc
 
 
@@ -36,21 +37,102 @@ def require_operator_booking(db: Session, booking_id: int, user: User) -> Bookin
     return booking
 
 
-def start_job(db: Session, *, booking_id: int, meter_start: float, user: User) -> JobRecord:
+def _distance_to_booking_village_km(db: Session, booking: Booking, lat: float, lng: float) -> float | None:
+    village_id: int | None = None
+    if booking.field_id is not None:
+        field = db.get(Field, booking.field_id)
+        if field is not None:
+            village_id = field.village_id
+    if village_id is None:
+        farmer = db.get(Farmer, booking.farmer_id)
+        if farmer is not None:
+            village_id = farmer.village_id
+    if village_id is None:
+        return None
+    village = db.get(Village, village_id)
+    if village is None or village.lat is None or village.lng is None:
+        return None
+    return round(haversine_km(lat, lng, float(village.lat), float(village.lng)), 2)
+
+
+def record_operator_location(
+    db: Session, *, booking_id: int, lat: float, lng: float, stage: str, user: User
+) -> dict:
+    booking = require_operator_booking(db, booking_id, user)
+    if booking.status in ("completed", "cancelled"):
+        raise ApiError(400, "bad_request", f"Cannot share location for a {booking.status} booking")
+
+    op_res = db.scalar(select(Resource).where(Resource.user_id == user.id))
+    assert op_res is not None
+    now = now_utc()
+    dec_lat = Decimal(f"{lat:.6f}")
+    dec_lng = Decimal(f"{lng:.6f}")
+
+    op_res.last_lat = dec_lat
+    op_res.last_lng = dec_lng
+    op_res.last_location_at = now
+    op_res.last_location_stage = stage
+    op_res.last_location_booking_id = booking.id
+
+    job = db.scalar(select(JobRecord).where(JobRecord.booking_id == booking.id))
+    if job is not None and (job.start_lat is None or stage == "at_start"):
+        job.start_lat = dec_lat
+        job.start_lng = dec_lng
+        job.start_location_at = now
+
+    dist_km = _distance_to_booking_village_km(db, booking, lat, lng)
+    db.commit()
+    return {
+        "booking_id": booking.id,
+        "operator_name": op_res.name,
+        "stage": stage,
+        "lat": float(dec_lat),
+        "lng": float(dec_lng),
+        "distance_km": dist_km,
+        "captured_at": now,
+        "map_url": f"https://www.google.com/maps?q={float(dec_lat)},{float(dec_lng)}",
+    }
+
+
+def start_job(
+    db: Session,
+    *,
+    booking_id: int,
+    meter_start: float,
+    user: User,
+    lat: float | None = None,
+    lng: float | None = None,
+) -> JobRecord:
     booking = require_operator_booking(db, booking_id, user)
     if booking.status != "confirmed":
         raise ApiError(400, "bad_request", f"Cannot start a booking in status {booking.status!r}")
     if db.scalar(select(JobRecord).where(JobRecord.booking_id == booking.id)) is not None:
         raise ApiError(409, "conflict", "Job already started")
 
+    now = now_utc()
     dec_start = Decimal(str(meter_start)).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+    dec_lat = Decimal(f"{lat:.6f}") if lat is not None and lng is not None else None
+    dec_lng = Decimal(f"{lng:.6f}") if lat is not None and lng is not None else None
+
     job = JobRecord(
         booking_id=booking.id,
         operator_user_id=user.id,
         meter_start=dec_start,
+        start_lat=dec_lat,
+        start_lng=dec_lng,
+        start_location_at=now if dec_lat is not None else None,
     )
+    if dec_lat is not None and dec_lng is not None:
+        op_res = db.scalar(select(Resource).where(Resource.user_id == user.id))
+        if op_res is not None:
+            op_res.last_lat = dec_lat
+            op_res.last_lng = dec_lng
+            op_res.last_location_at = now
+            op_res.last_location_stage = "at_start"
+            op_res.last_location_booking_id = booking.id
+
     booking.status = "in_progress"
-    booking.updated_at = now_utc()
+    booking.updated_at = now
     db.add(job)
     db.commit()
     db.refresh(job)

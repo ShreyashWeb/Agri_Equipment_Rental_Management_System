@@ -43,6 +43,9 @@ export default function OperatorPage() {
 
   const [startTarget, setStartTarget] = useState<JobRecord | null>(null);
   const [startMeter, setStartMeter] = useState("");
+  const [startGps, setStartGps] = useState<{ lat: number; lng: number } | null>(null);
+  const [gpsStatus, setGpsStatus] = useState<"idle" | "locating" | "ready" | "error">("idle");
+  const [sharingLocId, setSharingLocId] = useState<number | null>(null);
 
   const [completeTarget, setCompleteTarget] = useState<JobRecord | null>(null);
   const [endMeter, setEndMeter] = useState("");
@@ -144,6 +147,44 @@ export default function OperatorPage() {
     load();
   }, []);
 
+  const captureGps = (): Promise<{ lat: number; lng: number }> =>
+    new Promise((resolve, reject) => {
+      if (typeof navigator === "undefined" || !navigator.geolocation) {
+        reject(new Error("GPS not available on this device"));
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) =>
+          resolve({
+            lat: Number(pos.coords.latitude.toFixed(6)),
+            lng: Number(pos.coords.longitude.toFixed(6)),
+          }),
+        (err) => reject(new Error(err.message || "Location permission denied")),
+        { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 }
+      );
+    });
+
+  const handleSharePreStartLocation = async (job: JobRecord) => {
+    setSharingLocId(job.booking_id);
+    try {
+      const coords = await captureGps();
+      const res = await api.shareJobLocation(job.booking_id, {
+        lat: coords.lat,
+        lng: coords.lng,
+        stage: "arriving",
+      });
+      const distText =
+        res.distance_km !== null && res.distance_km !== undefined
+          ? ` (${res.distance_km} km from ${job.village})`
+          : "";
+      setToast(`लोकेशन मालिक को भेज दी गई${distText}`);
+    } catch (err) {
+      setToast(err instanceof Error ? err.message : "Could not share location");
+    } finally {
+      setSharingLocId(null);
+    }
+  };
+
   const handleStartJob = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!startTarget) return;
@@ -152,21 +193,37 @@ export default function OperatorPage() {
         kind: "start_job",
         bookingId: startTarget.booking_id,
         label: `Start #${startTarget.booking_id} (${startMeter})`,
-        payload: { start_meter: Number(startMeter) },
+        payload: { start_meter: Number(startMeter), lat: startGps?.lat, lng: startGps?.lng },
       });
       refreshQueue();
       setStartTarget(null);
       setStartMeter("");
+      setStartGps(null);
       setToast("नेटवर्क कमज़ोर — फोन में सेव हुआ, ऑनलाइन होने पर भेजा जाएगा");
       return;
     }
-    await api.startJob(startTarget.booking_id, {
-      start_meter: Number(startMeter),
-    });
-    setStartTarget(null);
-    setStartMeter("");
-    setToast("काम शुरू दर्ज हो गया (Job started & meter saved)");
-    await load();
+    try {
+      let coords = startGps;
+      if (!coords) {
+        coords = await captureGps().catch(() => null);
+      }
+      await api.startJob(startTarget.booking_id, {
+        start_meter: Number(startMeter),
+        lat: coords?.lat,
+        lng: coords?.lng,
+      });
+      setStartTarget(null);
+      setStartMeter("");
+      setStartGps(null);
+      setToast(
+        coords
+          ? "काम शुरू व GPS लोकेशन दर्ज हो गई (Job started + GPS saved)"
+          : "काम शुरू दर्ज हो गया (Job started & meter saved)"
+      );
+      await load();
+    } catch (err) {
+      setToast(err instanceof Error ? err.message : "Could not start job");
+    }
   };
 
   const handleCompleteJob = async (e: React.FormEvent) => {
@@ -451,17 +508,42 @@ export default function OperatorPage() {
               {/* Big touch-friendly action buttons */}
               <div className="mt-5 space-y-2">
                 {job.status === "confirmed" && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStartTarget(job);
-                      setStartMeter("");
-                    }}
-                    className="btn-primary min-h-[52px] w-full text-base"
-                  >
-                    <Play className="h-5 w-5" />
-                    <span className="font-hindi">काम शुरू करें</span> (Start Job)
-                  </button>
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      disabled={sharingLocId === job.booking_id}
+                      onClick={() => handleSharePreStartLocation(job)}
+                      className="btn-secondary min-h-[48px] w-full text-sm font-semibold"
+                    >
+                      <MapPin className="h-4 w-4 text-dharti-700" />
+                      {sharingLocId === job.booking_id ? (
+                        <span>GPS लोकेशन ली जा रही है...</span>
+                      ) : (
+                        <>
+                          <span className="font-hindi">खेत पहुँचने की लोकेशन भेजें</span> (Share Location)
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStartTarget(job);
+                        setStartMeter("");
+                        setStartGps(null);
+                        setGpsStatus("locating");
+                        captureGps()
+                          .then((c) => {
+                            setStartGps(c);
+                            setGpsStatus("ready");
+                          })
+                          .catch(() => setGpsStatus("error"));
+                      }}
+                      className="btn-primary min-h-[52px] w-full text-base"
+                    >
+                      <Play className="h-5 w-5" />
+                      <span className="font-hindi">काम शुरू करें</span> (Start Job + GPS)
+                    </button>
+                  </div>
                 )}
 
                 {job.status === "in_progress" && (
@@ -527,6 +609,21 @@ export default function OperatorPage() {
         subtitle={startTarget ? `${startTarget.farmer_name} • ${startTarget.tractor_name}` : ""}
       >
         <form onSubmit={handleStartJob} className="space-y-4">
+          <div className="rounded-xl border border-soil-200 bg-soil-50 px-3.5 py-2.5 text-xs">
+            {gpsStatus === "locating" && (
+              <span className="text-soil-600">GPS लोकेशन ली जा रही है... (Capturing GPS)</span>
+            )}
+            {gpsStatus === "ready" && startGps && (
+              <span className="font-semibold text-dharti-800">
+                GPS कैप्चर हो गया: {startGps.lat.toFixed(4)}, {startGps.lng.toFixed(4)}
+              </span>
+            )}
+            {gpsStatus === "error" && (
+              <span className="text-amber-700">
+                GPS अनुमति नहीं मिली — बिना लोकेशन के भी काम शुरू हो सकता है।
+              </span>
+            )}
+          </div>
           <div>
             <label className="label-text font-hindi text-sm normal-case">
               शुरू मीटर रीडिंग (Start Hour Meter)

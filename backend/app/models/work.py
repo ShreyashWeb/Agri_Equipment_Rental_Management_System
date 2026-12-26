@@ -20,6 +20,8 @@ class JobRecord(Base):
         CheckConstraint(
             "stuck_waived_minutes >= 0 AND stuck_waived_minutes <= stuck_minutes", name="waive_within_stuck"
         ),
+        CheckConstraint("start_lat IS NULL OR (start_lat >= -90 AND start_lat <= 90)", name="start_lat_valid"),
+        CheckConstraint("start_lng IS NULL OR (start_lng >= -180 AND start_lng <= 180)", name="start_lng_valid"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
@@ -33,6 +35,9 @@ class JobRecord(Base):
     stuck_waived_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))  # reason is in audit_log
     stuck_waived_at: Mapped[datetime | None] = tstz()
     photo_url: Mapped[str | None] = mapped_column(Text)
+    start_lat: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+    start_lng: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+    start_location_at: Mapped[datetime | None] = tstz()
     started_at: Mapped[datetime] = now_ts()
     completed_at: Mapped[datetime | None] = tstz()
     confirmed_at: Mapped[datetime | None] = tstz()

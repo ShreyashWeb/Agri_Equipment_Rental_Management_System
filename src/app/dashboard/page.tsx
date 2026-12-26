@@ -1,14 +1,14 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Download, ShieldCheck, Share2 } from "lucide-react";
+import { Download, ExternalLink, MapPin, ShieldCheck, Share2 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { DASHBOARD_WIDGETS } from "@/components/widgets/DashboardWidgets";
 import { ErrorState, LoadingState, PageHeader, Toast } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { useLanguage } from "@/lib/i18n";
-import { cn, formatINR } from "@/lib/format";
+import { cn, formatINR, formatTime } from "@/lib/format";
 import type {
   DashboardRange,
   DashboardResponse,
@@ -173,6 +173,80 @@ export default function DashboardPage() {
             <span className="text-dharti-700">
               UI gating only — FastAPI enforces permissions & scope on every request.
             </span>
+          </div>
+
+          {/* Operator Check-In Locations (captured before or at job start) */}
+          <div className="card p-5">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <MapPin className="h-5 w-5 text-dharti-800" />
+                <h2 className="text-base font-bold text-soil-900">
+                  {t("Operator Check-In Locations", "ऑपरेटर लोकेशन (काम शुरू से पहले / समय)")}
+                </h2>
+              </div>
+              <span className="text-xs text-soil-500">
+                {t("Captured at arrival or job start", "पहुँचने पर या काम शुरू करते समय दर्ज")}
+              </span>
+            </div>
+
+            {!data.operator_locations || data.operator_locations.length === 0 ? (
+              <p className="rounded-xl bg-soil-50 px-4 py-3 text-sm text-soil-600">
+                {t(
+                  "No operator GPS check-ins yet. When an operator shares location or starts a job, it appears here.",
+                  "अभी तक किसी ऑपरेटर ने लोकेशन नहीं भेजी है। काम शुरू या लोकेशन भेजते ही यहाँ दिखेगा।"
+                )}
+              </p>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {data.operator_locations.map((loc) => {
+                  const farAway = loc.distance_km !== null && loc.distance_km !== undefined && loc.distance_km > 5;
+                  return (
+                    <div
+                      key={`${loc.operator_id}-${loc.captured_at}`}
+                      className="rounded-xl border border-soil-200 bg-soil-50/60 p-3.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-bold text-soil-900">{loc.operator_name}</p>
+                        <span
+                          className={cn(
+                            "rounded-full px-2.5 py-0.5 text-[11px] font-semibold",
+                            loc.stage === "at_start"
+                              ? "bg-dharti-100 text-dharti-900"
+                              : "bg-harvest-100 text-harvest-900"
+                          )}
+                        >
+                          {loc.stage === "at_start"
+                            ? t("Job Started", "काम शुरू")
+                            : t("Arriving", "पहुँच रहे हैं")}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs text-soil-600">
+                        {loc.farmer_name ? `${loc.farmer_name} • ` : ""}
+                        {loc.village || t("Field", "खेत")}
+                        {loc.booking_id ? ` • #${loc.booking_id}` : ""}
+                      </p>
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className={cn("font-medium", farAway ? "text-red-700" : "text-soil-700")}>
+                          {loc.distance_km !== null && loc.distance_km !== undefined
+                            ? `${loc.distance_km} km ${t("from village", "गांव से दूर")}`
+                            : `${loc.lat.toFixed(4)}, ${loc.lng.toFixed(4)}`}
+                        </span>
+                        <span className="text-soil-500">{formatTime(loc.captured_at)}</span>
+                      </div>
+                      <a
+                        href={loc.map_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mt-2.5 inline-flex items-center gap-1 text-xs font-semibold text-dharti-800 hover:underline"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        {t("View on Map", "मैप पर देखें")}
+                      </a>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {visibleWidgets.map((widget) => (

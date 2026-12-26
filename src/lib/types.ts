@@ -315,6 +315,8 @@ export interface JobRecord {
 export interface StartJobRequest {
   start_meter: number;
   started_at?: string;
+  lat?: number;
+  lng?: number;
 }
 
 export interface CompleteJobRequest {
@@ -446,6 +448,20 @@ export interface VillageDue {
   due_paise: number;
 }
 
+export interface OperatorLocation {
+  operator_id: number;
+  operator_name: string;
+  booking_id?: number | null;
+  farmer_name?: string | null;
+  village?: string | null;
+  stage: "arriving" | "at_start";
+  lat: number;
+  lng: number;
+  distance_km?: number | null;
+  captured_at: string;
+  map_url: string;
+}
+
 export interface DashboardResponse {
   range: DashboardRange;
   income_paise: number;
@@ -455,6 +471,7 @@ export interface DashboardResponse {
   active_jobs: number;
   machines: MachineMetric[];
   dues_by_village: VillageDue[];
+  operator_locations?: OperatorLocation[];
   subsidy_claim: {
     machine: string;
     percent: number;

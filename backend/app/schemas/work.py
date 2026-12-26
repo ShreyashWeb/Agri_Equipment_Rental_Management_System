@@ -17,6 +17,8 @@ class UploadOut(BaseModel):
 # --- Operator Field Jobs ---
 class JobStartIn(BaseModel):
     meter_start: float = PydField(ge=0)
+    lat: float | None = PydField(default=None, ge=-90, le=90)
+    lng: float | None = PydField(default=None, ge=-180, le=180)
 
 
 class JobStartOut(BaseModel):
@@ -24,6 +26,25 @@ class JobStartOut(BaseModel):
     status: str
     meter_start: float
     started_at: IstDatetime
+    start_lat: float | None = None
+    start_lng: float | None = None
+
+
+class JobLocationIn(BaseModel):
+    lat: float = PydField(ge=-90, le=90)
+    lng: float = PydField(ge=-180, le=180)
+    stage: Literal["arriving", "at_start"] = "arriving"
+
+
+class JobLocationOut(BaseModel):
+    booking_id: int
+    operator_name: str
+    stage: str
+    lat: float
+    lng: float
+    distance_km: float | None = None
+    captured_at: IstDatetime
+    map_url: str
 
 
 class JobCompleteIn(BaseModel):
