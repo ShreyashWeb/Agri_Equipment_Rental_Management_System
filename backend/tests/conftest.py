@@ -63,6 +63,31 @@ def db(engine: Engine) -> Iterator[Session]:
         conn.close()
 
 
+@pytest.fixture(autouse=True)
+def _disable_live_osrm(monkeypatch):
+    """Avoid real network calls to the public OSRM demo server during tests."""
+    from app.services import travel
+
+    monkeypatch.setattr(travel, "osrm_drive_minutes", lambda *args, **kwargs: None)
+
+
+@pytest.fixture
+def auth_as(monkeypatch):
+    """Helper to mock Firebase token verification as any User row."""
+    from app.auth import firebase as fb
+
+    def _set(user, *, provider: str = "google.com", email_verified: bool = True) -> dict[str, str]:
+        claims = {
+            "uid": user.firebase_uid,
+            "email_verified": email_verified,
+            "firebase": {"sign_in_provider": provider},
+        }
+        monkeypatch.setattr(fb, "verify_firebase_token", lambda _token: claims)
+        return {"Authorization": "Bearer test-token"}
+
+    return _set
+
+
 @pytest.fixture
 def client(db: Session) -> Iterator[TestClient]:
     from app.main import app

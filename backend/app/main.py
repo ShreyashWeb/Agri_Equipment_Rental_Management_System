@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
 from app.errors import install_error_handlers
-from app.routers import auth, health
+from app.routers import auth, bookings, farmers, health, reference
 
 API_PREFIX = "/api/v1"
 
@@ -24,6 +24,9 @@ def create_app() -> FastAPI:
 
     app.include_router(health.router, prefix=API_PREFIX)
     app.include_router(auth.router, prefix=API_PREFIX)
+    app.include_router(reference.router, prefix=API_PREFIX)
+    app.include_router(farmers.router, prefix=API_PREFIX)
+    app.include_router(bookings.router, prefix=API_PREFIX)
     return app
 
 
