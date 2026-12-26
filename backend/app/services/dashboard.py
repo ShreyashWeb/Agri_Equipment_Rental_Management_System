@@ -1,0 +1,234 @@
+"""Owner/manager dashboard numbers: income, running cost, held deposits, per-machine stats, dues by village."""
+import csv
+from datetime import date, datetime, time, timedelta
+import io
+
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import Range
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
+from app.models.booking import Booking, BookingResource
+from app.models.core import Farmer, Resource, Village
+from app.models.money import Bill
+from app.models.work import Breakdown, DieselLog, ServiceLog, ToolRental
+from app.timeutil import IST, now_utc, to_ist
+
+
+def resolve_range(range_name: str, as_of: datetime | None = None) -> tuple[datetime, datetime, int]:
+    """Return (start_ist, end_ist, days_count) for 'today', 'week', or 'season'."""
+    now_ist = to_ist(as_of or now_utc())
+    today = now_ist.date()
+
+    if range_name == "today":
+        start_d = today
+        end_d = today
+    elif range_name == "week":
+        start_d = today - timedelta(days=6)
+        end_d = today
+    elif range_name == "season":
+        m = today.month
+        y = today.year
+        if 6 <= m <= 10:  # Kharif: Jun 1 - Oct 31
+            start_d, end_d = date(y, 6, 1), date(y, 10, 31)
+        elif m >= 11:     # Rabi: Nov 1 - Mar 31 (next year)
+            start_d, end_d = date(y, 11, 1), date(y + 1, 3, 31)
+        elif m <= 3:      # Rabi: Nov 1 (prev year) - Mar 31
+            start_d, end_d = date(y - 1, 11, 1), date(y, 3, 31)
+        else:             # Zaid / Summer: Apr 1 - May 31
+            start_d, end_d = date(y, 4, 1), date(y, 5, 31)
+    else:
+        raise ValueError(f"Unsupported range: {range_name}")
+
+    start_dt = datetime.combine(start_d, time(0, 0, 0), tzinfo=IST)
+    end_dt = datetime.combine(end_d, time(23, 59, 59), tzinfo=IST)
+    # For busy_percent in season, use elapsed days up to today (at least 1) so early-season busy% is meaningful.
+    effective_end_d = min(end_d, today) if range_name == "season" else end_d
+    days_count = max(1, (effective_end_d - start_d).days + 1)
+    return start_dt, end_dt, days_count
+
+
+def compute_dashboard(db: Session, *, range_name: str, as_of: datetime | None = None) -> dict:
+    start_dt, end_dt, days_count = resolve_range(range_name, as_of=as_of)
+    end_excl = end_dt + timedelta(seconds=1)
+    settings = get_settings()
+    working_hours_per_day = max(1, settings.work_end_hour - settings.work_start_hour)
+    capacity_seconds = days_count * working_hours_per_day * 3600
+
+    # Total income (billed in range)
+    income_paise = int(
+        db.scalar(
+            select(func.coalesce(func.sum(Bill.total_paise), 0)).where(
+                Bill.created_at >= start_dt, Bill.created_at < end_excl
+            )
+        )
+        or 0
+    )
+
+    # Total running cost: diesel + service_logs + breakdowns.repair_cost_paise
+    diesel_total = int(
+        db.scalar(
+            select(func.coalesce(func.sum(DieselLog.amount_paise), 0)).where(
+                DieselLog.filled_at >= start_dt, DieselLog.filled_at < end_excl
+            )
+        )
+        or 0
+    )
+    service_total = int(
+        db.scalar(
+            select(func.coalesce(func.sum(ServiceLog.cost_paise), 0)).where(
+                ServiceLog.serviced_at >= start_dt, ServiceLog.serviced_at < end_excl
+            )
+        )
+        or 0
+    )
+    repair_total = int(
+        db.scalar(
+            select(func.coalesce(func.sum(Breakdown.repair_cost_paise), 0)).where(
+                Breakdown.reported_at >= start_dt,
+                Breakdown.reported_at < end_excl,
+                Breakdown.repair_cost_paise.is_not(None),
+            )
+        )
+        or 0
+    )
+    running_cost_paise = diesel_total + service_total + repair_total
+
+    # Held tool deposits (tracked separately from dues/income until check-in)
+    held_deposits_paise = int(
+        db.scalar(
+            select(func.coalesce(func.sum(ToolRental.deposit_paise), 0)).where(
+                ToolRental.deposit_status == "held"
+            )
+        )
+        or 0
+    )
+
+    # Per-machine metrics (main powered machines: tractors & harvesters)
+    machines = db.scalars(
+        select(Resource)
+        .where(Resource.type.in_(("tractor", "harvester")))
+        .order_by(Resource.type.asc(), Resource.name.asc())
+    ).all()
+
+    machine_income_rows = db.execute(
+        select(BookingResource.resource_id, func.coalesce(func.sum(Bill.total_paise), 0))
+        .join(Bill, Bill.booking_id == BookingResource.booking_id)
+        .where(
+            BookingResource.active.is_(True),
+            Bill.created_at >= start_dt,
+            Bill.created_at < end_excl,
+        )
+        .group_by(BookingResource.resource_id)
+    ).all()
+    income_by_machine = {rid: int(val) for rid, val in machine_income_rows}
+
+    diesel_by_machine = dict(
+        db.execute(
+            select(DieselLog.resource_id, func.coalesce(func.sum(DieselLog.amount_paise), 0))
+            .where(DieselLog.filled_at >= start_dt, DieselLog.filled_at < end_excl)
+            .group_by(DieselLog.resource_id)
+        ).all()
+    )
+    service_by_machine = dict(
+        db.execute(
+            select(ServiceLog.resource_id, func.coalesce(func.sum(ServiceLog.cost_paise), 0))
+            .where(ServiceLog.serviced_at >= start_dt, ServiceLog.serviced_at < end_excl)
+            .group_by(ServiceLog.resource_id)
+        ).all()
+    )
+    repair_by_machine = dict(
+        db.execute(
+            select(Breakdown.resource_id, func.coalesce(func.sum(Breakdown.repair_cost_paise), 0))
+            .where(
+                Breakdown.reported_at >= start_dt,
+                Breakdown.reported_at < end_excl,
+                Breakdown.repair_cost_paise.is_not(None),
+            )
+            .group_by(Breakdown.resource_id)
+        ).all()
+    )
+
+    # Busy seconds per machine (reservations overlapping the range)
+    window = Range(start_dt, end_excl, bounds="[)")
+    res_periods = db.execute(
+        select(BookingResource.resource_id, BookingResource.period)
+        .join(Booking, Booking.id == BookingResource.booking_id)
+        .where(
+            BookingResource.active.is_(True),
+            Booking.status.in_(("confirmed", "in_progress", "completed")),
+            BookingResource.period.op("&&")(window),
+        )
+    ).all()
+    busy_seconds_by_machine: dict[int, float] = {}
+    for rid, period in res_periods:
+        if period.lower is None or period.upper is None:
+            continue
+        clipped_start = max(period.lower, start_dt)
+        clipped_end = min(period.upper, end_excl)
+        if clipped_end > clipped_start:
+            busy_seconds_by_machine[rid] = busy_seconds_by_machine.get(rid, 0.0) + (
+                clipped_end - clipped_start
+            ).total_seconds()
+
+    machine_out: list[dict] = []
+    for m in machines:
+        cost = (
+            int(diesel_by_machine.get(m.id, 0) or 0)
+            + int(service_by_machine.get(m.id, 0) or 0)
+            + int(repair_by_machine.get(m.id, 0) or 0)
+        )
+        busy_pct = min(100, round((busy_seconds_by_machine.get(m.id, 0.0) / capacity_seconds) * 100))
+        machine_out.append(
+            {
+                "id": m.id,
+                "name": m.name,
+                "income_paise": income_by_machine.get(m.id, 0),
+                "cost_paise": cost,
+                "busy_percent": busy_pct,
+            }
+        )
+
+    # Dues by village (across all unpaid/part_paid bills)
+    due_rows = db.execute(
+        select(Village.id, Village.name, func.sum(Bill.due_paise).label("due_sum"))
+        .join(Farmer, Farmer.village_id == Village.id)
+        .join(Bill, Bill.farmer_id == Farmer.id)
+        .where(Bill.due_paise > 0)
+        .group_by(Village.id, Village.name)
+        .order_by(func.sum(Bill.due_paise).desc(), Village.name.asc())
+    ).all()
+    dues_out = [
+        {"village_id": vid, "village": vname, "due_paise": int(due_sum)}
+        for vid, vname, due_sum in due_rows
+    ]
+
+    return {
+        "range": range_name,
+        "from_": start_dt,
+        "to": end_dt,
+        "income_paise": income_paise,
+        "running_cost_paise": running_cost_paise,
+        "held_deposits_paise": held_deposits_paise,
+        "machines": machine_out,
+        "dues_by_village": dues_out,
+    }
+
+
+def dashboard_to_csv(data: dict) -> str:
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["Summary", "Value (Rs)"])
+    w.writerow(["Range", data["range"]])
+    w.writerow(["Income", f"{data['income_paise'] / 100:.2f}"])
+    w.writerow(["Running Cost", f"{data['running_cost_paise'] / 100:.2f}"])
+    w.writerow(["Held Tool Deposits", f"{data['held_deposits_paise'] / 100:.2f}"])
+    w.writerow([])
+    w.writerow(["Machine", "Income (Rs)", "Cost (Rs)", "Busy %"])
+    for m in data["machines"]:
+        w.writerow([m["name"], f"{m['income_paise'] / 100:.2f}", f"{m['cost_paise'] / 100:.2f}", m["busy_percent"]])
+    w.writerow([])
+    w.writerow(["Village", "Due (Rs)"])
+    for v in data["dues_by_village"]:
+        w.writerow([v["village"], f"{v['due_paise'] / 100:.2f}"])
+    return buf.getvalue()
