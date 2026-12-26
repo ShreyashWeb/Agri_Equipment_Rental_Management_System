@@ -1,0 +1,191 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" font-family="Inter, Segoe UI, Arial, sans-serif">
+  <defs>
+    <linearGradient id="headerGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#14532D"/>
+      <stop offset="100%" stop-color="#166534"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#0F172A" flood-opacity="0.07"/>
+    </filter>
+    <marker id="arrowGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#166534"/>
+    </marker>
+    <marker id="arrowAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#D97706"/>
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1600" height="900" fill="#FAFAF9"/>
+
+  <!-- Top Header Banner -->
+  <rect x="0" y="0" width="1600" height="106" fill="url(#headerGrad)"/>
+  <rect x="44" y="26" width="54" height="54" rx="14" fill="#F59E0B"/>
+  <!-- Tractor mini icon -->
+  <path d="M55 59V48C55 46.5 56.2 45 58 45H68L71 51H79C80.5 51 82 52.2 82 54V59H55Z" fill="#14532D"/>
+  <circle cx="61" cy="63" r="6" fill="#14532D" stroke="#FEF3C7" stroke-width="2.5"/>
+  <circle cx="78" cy="65" r="4" fill="#14532D" stroke="#FEF3C7" stroke-width="2"/>
+  <text x="116" y="54" fill="#FFFFFF" font-size="30" font-weight="800" letter-spacing="-0.5">Dharti Agri Rentals — Complete System Architecture</text>
+  <text x="116" y="81" fill="#BBF7D0" font-size="15" font-weight="500">Unified Farm Machinery Rental, AI WhatsApp Booking, GPS Field Ops &amp; Asset-Light Fleet-Partner Platform (Indore • 40 Villages)</text>
+
+  <!-- Column 1: Users & Channels -->
+  <rect x="40" y="136" width="320" height="660" rx="18" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5" filter="url(#cardShadow)"/>
+  <rect x="40" y="136" width="320" height="48" rx="18" fill="#14532D"/>
+  <rect x="40" y="166" width="320" height="18" fill="#14532D"/>
+  <text x="200" y="166" text-anchor="middle" fill="#FFFFFF" font-size="16" font-weight="700">1. USERS &amp; CHANNELS</text>
+
+  <!-- Col 1 Cards -->
+  <rect x="62" y="206" width="276" height="145" rx="12" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+  <text x="80" y="233" fill="#14532D" font-size="16" font-weight="700">Farmers (1,200+)</text>
+  <text x="80" y="256" fill="#334155" font-size="13">• WhatsApp Hindi Text &amp; Voice</text>
+  <text x="80" y="276" fill="#334155" font-size="13">• No-Login /confirm/{token} Link</text>
+  <text x="80" y="296" fill="#334155" font-size="13">• 1-Tap UPI QR (PhonePe/GPay)</text>
+  <text x="80" y="316" fill="#334155" font-size="13">• Instant Hindi Dues &amp; Dispute</text>
+  <rect x="80" y="326" width="160" height="16" rx="4" fill="#DCFCE7"/>
+  <text x="88" y="338" fill="#166534" font-size="10.5" font-weight="700">ZERO APP DOWNLOAD NEEDED</text>
+
+  <rect x="62" y="372" width="276" height="130" rx="12" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+  <text x="80" y="399" fill="#92400E" font-size="16" font-weight="700">Field Operators (10+)</text>
+  <text x="80" y="422" fill="#334155" font-size="13">• Mobile Web (/operator) in Hindi</text>
+  <text x="80" y="442" fill="#334155" font-size="13">• Pre-Start &amp; At-Start Live GPS</text>
+  <text x="80" y="462" fill="#334155" font-size="13">• Hour-Meter, Acres &amp; Photos</text>
+  <text x="80" y="482" fill="#334155" font-size="13">• Offline Queue + Breakdown Log</text>
+
+  <rect x="62" y="523" width="276" height="118" rx="12" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/>
+  <text x="80" y="550" fill="#0F172A" font-size="16" font-weight="700">Staff &amp; Manager</text>
+  <text x="80" y="573" fill="#334155" font-size="13">• Bookings, Calendar &amp; Queue</text>
+  <text x="80" y="593" fill="#334155" font-size="13">• Small Tools Deposit Check-In</text>
+  <text x="80" y="613" fill="#334155" font-size="13">• Bills, Payments &amp; Maintenance</text>
+
+  <rect x="62" y="660" width="276" height="116" rx="12" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/>
+  <text x="80" y="687" fill="#0F172A" font-size="16" font-weight="700">CHC Owner &amp; Fleet Partners</text>
+  <text x="80" y="710" fill="#334155" font-size="13">• Live Income, Cost &amp; Dues</text>
+  <text x="80" y="730" fill="#334155" font-size="13">• Operator GPS Map Check-Ins</text>
+  <text x="80" y="750" fill="#334155" font-size="13">• Partner Revenue-Share Payouts</text>
+
+  <!-- Column 2: Frontend & Cloud AI -->
+  <rect x="415" y="136" width="340" height="660" rx="18" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5" filter="url(#cardShadow)"/>
+  <rect x="415" y="136" width="340" height="48" rx="18" fill="#166534"/>
+  <rect x="415" y="166" width="340" height="18" fill="#166534"/>
+  <text x="585" y="166" text-anchor="middle" fill="#FFFFFF" font-size="16" font-weight="700">2. WEB APP, AUTH &amp; CLOUD AI</text>
+
+  <rect x="437" y="206" width="296" height="145" rx="12" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.5"/>
+  <text x="455" y="233" fill="#0F172A" font-size="16" font-weight="700">Next.js 15 App Router</text>
+  <text x="455" y="256" fill="#334155" font-size="13">• TypeScript + Tailwind CSS UI</text>
+  <text x="455" y="276" fill="#334155" font-size="13">• Full-Screen Hindi / English i18n</text>
+  <text x="455" y="296" fill="#334155" font-size="13">• Public /confirm/[token] + UPI QR</text>
+  <text x="455" y="316" fill="#334155" font-size="13">• Built-in /api/v1 Reverse Proxy</text>
+  <text x="455" y="336" fill="#166534" font-size="11.5" font-weight="700">Zero client-side pricing or role trust</text>
+
+  <rect x="437" y="372" width="296" height="106" rx="12" fill="#FFFBEB" stroke="#F59E0B" stroke-width="1.5"/>
+  <text x="455" y="399" fill="#92400E" font-size="16" font-weight="700">Firebase Authentication</text>
+  <text x="455" y="422" fill="#334155" font-size="13">• Email/Password &amp; Google Sign-In</text>
+  <text x="455" y="442" fill="#334155" font-size="13">• JWT Bearer Token on Every Call</text>
+  <text x="455" y="462" fill="#334155" font-size="13">• Server-Side Revocation Check</text>
+
+  <rect x="437" y="498" width="296" height="130" rx="12" fill="#F0FDF4" stroke="#4ADE80" stroke-width="1.5"/>
+  <text x="455" y="525" fill="#14532D" font-size="16" font-weight="700">Meta WhatsApp Cloud API</text>
+  <text x="455" y="548" fill="#334155" font-size="13">• HMAC X-Hub-Signature-256</text>
+  <text x="455" y="568" fill="#334155" font-size="13">• Inbound Text &amp; Audio Webhooks</text>
+  <text x="455" y="588" fill="#334155" font-size="13">• Outbound Booking, Backup &amp;</text>
+  <text x="455" y="608" fill="#334155" font-size="13">  Confirm Link Alerts in Hindi</text>
+
+  <rect x="437" y="648" width="296" height="128" rx="12" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+  <text x="455" y="675" fill="#1E3A8A" font-size="16" font-weight="700">Gemini AI + Groq Whisper</text>
+  <text x="455" y="698" fill="#334155" font-size="13">• Groq whisper-large-v3-turbo STT</text>
+  <text x="455" y="718" fill="#334155" font-size="13">• Gemini 3.5 Flash Lite Tool Calling</text>
+  <text x="455" y="738" fill="#334155" font-size="13">• Farmer-Isolated Tools + Confirm</text>
+  <text x="455" y="758" fill="#1E40AF" font-size="11.5" font-weight="700">AI parses intent only — never prices!</text>
+
+  <!-- Column 3: FastAPI Deterministic Backend -->
+  <rect x="810" y="136" width="380" height="660" rx="18" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5" filter="url(#cardShadow)"/>
+  <rect x="810" y="136" width="380" height="48" rx="18" fill="#D97706"/>
+  <rect x="810" y="166" width="380" height="18" fill="#D97706"/>
+  <text x="1000" y="166" text-anchor="middle" fill="#FFFFFF" font-size="16" font-weight="700">3. FASTAPI DETERMINISTIC CORE</text>
+
+  <rect x="832" y="206" width="336" height="132" rx="12" fill="#FFFBEB" stroke="#F59E0B" stroke-width="1.5"/>
+  <text x="850" y="233" fill="#92400E" font-size="15.5" font-weight="700">Best-Fit Fleet Allocation Engine</text>
+  <text x="850" y="256" fill="#334155" font-size="13">• Service Headroom Protection</text>
+  <text x="850" y="276" fill="#334155" font-size="13">• Fair Daily Fleet Load Balancing</text>
+  <text x="850" y="296" fill="#334155" font-size="13">• 90-Min Same-Village Clustering</text>
+  <text x="850" y="316" fill="#334155" font-size="13">• Operator Live GPS Proximity Bonus</text>
+
+  <rect x="832" y="356" width="336" height="122" rx="12" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+  <text x="850" y="383" fill="#991B1B" font-size="15.5" font-weight="700">Reliability &amp; Fleet Safeguards</text>
+  <text x="850" y="406" fill="#334155" font-size="13">• Auto Service-Hour Lockout (≥ Due)</text>
+  <text x="850" y="426" fill="#334155" font-size="13">• Manager Service-Complete Unlock</text>
+  <text x="850" y="446" fill="#334155" font-size="13">• Breakdown → Auto-Dispatch Backup</text>
+  <text x="850" y="466" fill="#334155" font-size="13">• Instant Hindi Alert to Farmers</text>
+
+  <rect x="832" y="496" width="336" height="122" rx="12" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.5"/>
+  <text x="850" y="523" fill="#14532D" font-size="15.5" font-weight="700">Field Ops &amp; Tamper-Proof Handover</text>
+  <text x="850" y="546" fill="#334155" font-size="13">• Haversine GPS Distance Verification</text>
+  <text x="850" y="566" fill="#334155" font-size="13">• Start/End Hour Meter + Photo Proof</text>
+  <text x="850" y="586" fill="#334155" font-size="13">• HMAC-SHA256 Signed Confirm Token</text>
+  <text x="850" y="606" fill="#334155" font-size="13">• Dispute → Manager Inbox + Audit Log</text>
+
+  <rect x="832" y="636" width="336" height="140" rx="12" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.5"/>
+  <text x="850" y="663" fill="#0F172A" font-size="15.5" font-weight="700">Billing, Ledger &amp; Partner Split</text>
+  <text x="850" y="686" fill="#334155" font-size="13">• Integer Paise Math (Zero GST)</text>
+  <text x="850" y="706" fill="#334155" font-size="13">• Held Tool Deposits Settled on Return</text>
+  <text x="850" y="726" fill="#334155" font-size="13">• Full-Service (80/20) &amp; Dry-Lease</text>
+  <text x="850" y="746" fill="#334155" font-size="13">  (65/35: Diesel + ₹150/hr Op Deducted)</text>
+  <text x="850" y="766" fill="#166534" font-size="11.5" font-weight="700">Server-Verified RBAC (4 Roles)</text>
+
+  <!-- Column 4: PostgreSQL 17 -->
+  <rect x="1245" y="136" width="315" height="660" rx="18" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5" filter="url(#cardShadow)"/>
+  <rect x="1245" y="136" width="315" height="48" rx="18" fill="#0F172A"/>
+  <rect x="1245" y="166" width="315" height="18" fill="#0F172A"/>
+  <text x="1402" y="166" text-anchor="middle" fill="#FFFFFF" font-size="16" font-weight="700">4. POSTGRESQL 17</text>
+
+  <rect x="1267" y="206" width="271" height="128" rx="12" fill="#F0FDF4" stroke="#4ADE80" stroke-width="1.5"/>
+  <text x="1285" y="233" fill="#14532D" font-size="15" font-weight="700">booking_resources</text>
+  <text x="1285" y="256" fill="#334155" font-size="12.5">• btree_gist Exclusion</text>
+  <text x="1285" y="276" fill="#334155" font-size="12.5">  Constraint (no_overlap)</text>
+  <text x="1285" y="296" fill="#334155" font-size="12.5">• Atomic Slot Reservations</text>
+  <text x="1285" y="316" fill="#166534" font-size="11.5" font-weight="700">Zero Double-Bookings in DB</text>
+
+  <rect x="1267" y="354" width="271" height="128" rx="12" fill="#FFFBEB" stroke="#F59E0B" stroke-width="1.5"/>
+  <text x="1285" y="381" fill="#92400E" font-size="15" font-weight="700">payments &amp; bills</text>
+  <text x="1285" y="404" fill="#334155" font-size="12.5">• trg_payments_immutable</text>
+  <text x="1285" y="424" fill="#334155" font-size="12.5">  Blocks UPDATE &amp; DELETE</text>
+  <text x="1285" y="444" fill="#334155" font-size="12.5">• Manager Reversals Only</text>
+  <text x="1285" y="464" fill="#92400E" font-size="11.5" font-weight="700">Bank-Grade Auditability</text>
+
+  <rect x="1267" y="502" width="271" height="128" rx="12" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.5"/>
+  <text x="1285" y="529" fill="#0F172A" font-size="15" font-weight="700">resources &amp; job_records</text>
+  <text x="1285" y="552" fill="#334155" font-size="12.5">• Engine &amp; Service Hours</text>
+  <text x="1285" y="572" fill="#334155" font-size="12.5">• Live GPS Lat/Lng/Stage</text>
+  <text x="1285" y="592" fill="#334155" font-size="12.5">• Partner Ownership &amp; Split</text>
+  <text x="1285" y="612" fill="#334155" font-size="12.5">• Meter &amp; Photo Evidence</text>
+
+  <rect x="1267" y="650" width="271" height="126" rx="12" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.5"/>
+  <text x="1285" y="677" fill="#0F172A" font-size="15" font-weight="700">Core &amp; Audit Tables</text>
+  <text x="1285" y="700" fill="#334155" font-size="12.5">• 28 Tables • Alembic 0001–0004</text>
+  <text x="1285" y="720" fill="#334155" font-size="12.5">• villages, farmers, fields</text>
+  <text x="1285" y="740" fill="#334155" font-size="12.5">• diesel_logs, breakdowns</text>
+  <text x="1285" y="760" fill="#334155" font-size="12.5">• inbox_items, audit_log</text>
+
+  <!-- Connector Arrows: Col 1 -> Col 2 -->
+  <line x1="360" y1="278" x2="412" y2="278" stroke="#166534" stroke-width="2.5" marker-end="url(#arrowGreen)"/>
+  <line x1="360" y1="436" x2="412" y2="436" stroke="#166534" stroke-width="2.5" marker-end="url(#arrowGreen)"/>
+  <line x1="360" y1="575" x2="412" y2="575" stroke="#166534" stroke-width="2.5" marker-end="url(#arrowGreen)"/>
+
+  <!-- Connector Arrows: Col 2 -> Col 3 -->
+  <line x1="755" y1="278" x2="807" y2="278" stroke="#D97706" stroke-width="2.5" marker-end="url(#arrowAmber)"/>
+  <line x1="755" y1="425" x2="807" y2="425" stroke="#D97706" stroke-width="2.5" marker-end="url(#arrowAmber)"/>
+  <line x1="755" y1="563" x2="807" y2="563" stroke="#D97706" stroke-width="2.5" marker-end="url(#arrowAmber)"/>
+  <line x1="755" y1="712" x2="807" y2="712" stroke="#D97706" stroke-width="2.5" marker-end="url(#arrowAmber)"/>
+
+  <!-- Connector Arrows: Col 3 -> Col 4 -->
+  <line x1="1190" y1="270" x2="1242" y2="270" stroke="#166534" stroke-width="2.5" marker-end="url(#arrowGreen)"/>
+  <line x1="1190" y1="418" x2="1242" y2="418" stroke="#166534" stroke-width="2.5" marker-end="url(#arrowGreen)"/>
+  <line x1="1190" y1="560" x2="1242" y2="560" stroke="#166534" stroke-width="2.5" marker-end="url(#arrowGreen)"/>
+  <line x1="1190" y1="710" x2="1242" y2="710" stroke="#166534" stroke-width="2.5" marker-end="url(#arrowGreen)"/>
+
+  <!-- Footer Guarantee Banner -->
+  <rect x="40" y="820" width="1520" height="54" rx="12" fill="#DCFCE7" stroke="#86EFAC" stroke-width="1.5"/>
+  <text x="800" y="853" text-anchor="middle" fill="#14532D" font-size="16" font-weight="700">
+    100% Deterministic Pricing, Availability, Best-Fit Allocation &amp; Settlement in Backend Code  •  IST (Asia/Kolkata)  •  Integer Paise  •  79/79 Backend Tests Passing
+  </text>
+</svg>
