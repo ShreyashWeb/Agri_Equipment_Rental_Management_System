@@ -118,8 +118,12 @@ export function AppShell({
             <Sprout className="h-6 w-6 stroke-[2.2]" />
           </div>
           <div>
-            <p className="text-sm font-bold leading-tight tracking-tight">Dharti Agri Rentals</p>
-            <p className="text-[11px] text-dharti-200">Indore • 40 Villages</p>
+            <p className="text-sm font-bold leading-tight tracking-tight">
+              {t("Dharti Agri Rentals", "धरती एग्री रेंटल्स")}
+            </p>
+            <p className="text-[11px] text-dharti-200">
+              {t("Indore • 40 Villages", "इंदौर • 40 गांव")}
+            </p>
           </div>
         </div>
 
@@ -184,7 +188,9 @@ export function AppShell({
             <Sprout className="h-4.5 w-4.5" />
           </div>
           <div>
-            <p className="text-sm font-bold leading-none text-soil-900">Dharti Rentals</p>
+            <p className="text-sm font-bold leading-none text-soil-900">
+              {t("Dharti Rentals", "धरती रेंटल्स")}
+            </p>
             <p className="mt-0.5 text-[11px] capitalize text-soil-500">
               {user.name} • {user.role}
             </p>

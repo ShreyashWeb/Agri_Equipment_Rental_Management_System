@@ -30,10 +30,10 @@ const ROLE_OPTIONS: {
   demoPass: string;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
-  { role: "owner", en: "Owner", hi: "मालिक", demoEmail: "owner@dhartirentals.in", demoPass: "owner123", icon: BarChart3 },
-  { role: "manager", en: "Manager", hi: "मैनेजर", demoEmail: "asha@dhartirentals.in", demoPass: "manager123", icon: ShieldCheck },
-  { role: "staff", en: "Office staff", hi: "ऑफिस स्टाफ", demoEmail: "office@dhartirentals.in", demoPass: "staff123", icon: ClipboardList },
-  { role: "operator", en: "Operator", hi: "ऑपरेटर", demoEmail: "ramesh@dhartirentals.in", demoPass: "operator123", icon: Tractor },
+  { role: "owner", en: "Owner", hi: "मालिक", demoEmail: "owner@dharti.demo", demoPass: "Dharti@123", icon: BarChart3 },
+  { role: "manager", en: "Manager", hi: "मैनेजर", demoEmail: "manager@dharti.demo", demoPass: "Dharti@123", icon: ShieldCheck },
+  { role: "staff", en: "Office staff", hi: "ऑफिस स्टाफ", demoEmail: "staff@dharti.demo", demoPass: "Dharti@123", icon: ClipboardList },
+  { role: "operator", en: "Operator", hi: "ऑपरेटर", demoEmail: "operator@dharti.demo", demoPass: "Dharti@123", icon: Tractor },
 ];
 
 function translateAuthError(raw: string | null, lang: "en" | "hi"): string | null {
@@ -80,6 +80,11 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+
+  useEffect(() => {
+    // Prefetch the selected role's home route so post-login navigation is instant
+    router.prefetch(ROLE_META[selectedRole].homePath);
+  }, [selectedRole, router]);
 
   useEffect(() => {
     if (user) {

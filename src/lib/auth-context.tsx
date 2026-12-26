@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
+import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from "react";
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
@@ -100,6 +100,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [fbUser, setFbUser] = useState<FirebaseUser | null>(null);
+  const loginInFlightRef = useRef(false);
 
   const clearError = useCallback(() => setError(null), []);
 
@@ -237,6 +238,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!USE_MOCK && auth) {
       const unsub = onAuthStateChanged(auth, async (nextUser) => {
         setFbUser(nextUser);
+        if (loginInFlightRef.current) {
+          // loginWithEmail / loginWithGoogle is already loading the backend profile
+          return;
+        }
         if (nextUser) {
           setMockRole("manager", false);
           try {
@@ -280,7 +285,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const lower = email.trim().toLowerCase();
       const demoMatch = DEMO_ACCOUNTS[lower];
 
-      if (demoMatch && password === demoMatch.pass) {
+      if (USE_MOCK && demoMatch && password === demoMatch.pass) {
         if (expectedRole && demoMatch.role !== expectedRole) {
           const msg = `This account is not registered as ${ROLE_DISPLAY[expectedRole]}.`;
           setError(msg);
@@ -296,15 +301,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         throw new Error(msg);
       }
 
-      setLoading(true);
+      loginInFlightRef.current = true;
       try {
         const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+        setFbUser(cred.user);
+        setMockRole("manager", false);
         await loadBackendProfile(cred.user, expectedRole, false);
       } catch (e) {
         const msg = formatFirebaseAuthError(e, "Email login failed");
         setError(msg);
         throw e;
       } finally {
+        loginInFlightRef.current = false;
         setLoading(false);
       }
     },
@@ -320,15 +328,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await loginWithRoleDemo(target);
         return;
       }
-      setLoading(true);
+      loginInFlightRef.current = true;
       try {
         const cred = await signInWithPopup(auth, googleProvider);
+        setFbUser(cred.user);
+        setMockRole("manager", false);
         await loadBackendProfile(cred.user, expectedRole, true);
       } catch (e) {
         const msg = formatFirebaseAuthError(e, "Google sign-in failed");
         setError(msg);
         throw new Error(msg);
       } finally {
+        loginInFlightRef.current = false;
         setLoading(false);
       }
     },
