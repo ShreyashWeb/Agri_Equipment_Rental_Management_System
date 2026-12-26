@@ -174,7 +174,7 @@ def execute_tool(
                 "estimate_rupees": round(plan.estimate_paise / 100, 2),
                 "slots": [
                     {"start_at": ist_iso(s["start_at"]), "end_at": ist_iso(s["end_at"])}
-                    for s in avail["slots"][:8]
+                    for s in avail["slots"]
                 ],
             }, None
 
