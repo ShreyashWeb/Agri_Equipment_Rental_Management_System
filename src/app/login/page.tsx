@@ -80,8 +80,8 @@ export default function LoginPage() {
   const { user, loginWithEmail, loginWithGoogle, loginWithRoleDemo, error } = useAuth();
   const { lang, toggleLang, t } = useLanguage();
   const router = useRouter();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [email, setEmail] = useState("asha@dhartirentals.in");
+  const [password, setPassword] = useState("manager123");
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {

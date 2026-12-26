@@ -40,6 +40,24 @@ function normalizeMeResponse(raw: Partial<MeResponse>): MeResponse {
   };
 }
 
+function formatFirebaseAuthError(err: unknown, fallback: string): string {
+  const raw = err instanceof Error ? err.message : fallback;
+  if (raw.includes("auth/popup-closed-by-user") || raw.includes("auth/cancelled-popup-request")) {
+    return "Google sign-in was cancelled. Try again or click a Role card above.";
+  }
+  if (raw.includes("auth/popup-blocked")) {
+    return "Popup blocked by browser. Allow popups or use Email & Password / Role Login.";
+  }
+  if (
+    raw.includes("auth/invalid-credential") ||
+    raw.includes("auth/wrong-password") ||
+    raw.includes("auth/user-not-found")
+  ) {
+    return "Incorrect email or password.";
+  }
+  return raw;
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<MeResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -181,7 +199,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
         await loadBackendProfile(cred.user);
       } catch (e) {
-        const msg = e instanceof Error ? e.message : "Email login failed";
+        const msg = formatFirebaseAuthError(e, "Email login failed");
         setError(msg);
         throw e;
       } finally {
@@ -203,9 +221,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const cred = await signInWithPopup(auth, googleProvider);
       await loadBackendProfile(cred.user);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "Google sign-in failed";
+      const msg = formatFirebaseAuthError(e, "Google sign-in failed");
       setError(msg);
-      throw e;
     } finally {
       setLoading(false);
     }

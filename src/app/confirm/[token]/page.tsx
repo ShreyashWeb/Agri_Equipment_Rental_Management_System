@@ -27,7 +27,20 @@ export default function FarmerConfirmPage() {
   const [submitting, setSubmitting] = useState(false);
 
   const [showDispute, setShowDispute] = useState(false);
-  const [disputeNote, setDisputeNote] = useState("");
+  const [disputeNote, setDisputeNote] = useState("मीटर रीडिंग या एकड़ की जांच करें");
+
+  const quickIssueChips =
+    lang === "hi"
+      ? [
+          "मीटर रीडिंग जांचें",
+          "खेत का रकबा (एकड़) कम है",
+          "मशीन गीली मिट्टी में फंसी थी",
+        ]
+      : [
+          "Check hour meter reading",
+          "Area covered (acres) is less",
+          "Tractor was stuck in wet soil",
+        ];
 
   useEffect(() => {
     (async () => {
@@ -217,6 +230,18 @@ export default function FarmerConfirmPage() {
                   </button>
                 ) : (
                   <div className="space-y-2.5 rounded-xl border border-red-200 bg-red-50 p-3">
+                    <div className="flex flex-wrap gap-1.5">
+                      {quickIssueChips.map((chip) => (
+                        <button
+                          key={chip}
+                          type="button"
+                          onClick={() => setDisputeNote(chip)}
+                          className="rounded-lg border border-red-200 bg-white px-2.5 py-1.5 font-hindi text-xs font-semibold text-red-800 hover:bg-red-100"
+                        >
+                          {chip}
+                        </button>
+                      ))}
+                    </div>
                     <textarea
                       rows={3}
                       value={disputeNote}

@@ -847,7 +847,7 @@ export const api = {
 
   // ---------- Public Farmer SMS/WhatsApp Confirmation Link (/confirm/[token]) ----------
   async getFarmerConfirmByToken(token: string): Promise<FarmerConfirmDetails> {
-    if (!shouldUseMock()) {
+    if (!shouldUseMock() && !token.startsWith("demo-")) {
       return request<FarmerConfirmDetails>(`/jobs/confirm/${encodeURIComponent(token)}`);
     }
     await delay(160);
@@ -862,7 +862,7 @@ export const api = {
     token: string,
     payload: { action: "confirm" | "dispute"; note?: string }
   ): Promise<FarmerConfirmDetails> {
-    if (!shouldUseMock()) {
+    if (!shouldUseMock() && !token.startsWith("demo-")) {
       return request<FarmerConfirmDetails>(`/jobs/confirm/${encodeURIComponent(token)}`, {
         method: "POST",
         body: JSON.stringify(payload),
