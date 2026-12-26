@@ -646,20 +646,20 @@ export const api = {
           day: "2-digit",
         }).format(d);
       const now = new Date();
-      const todayStr = fmtIst(now);
-      const tomorrowStr = fmtIst(new Date(now.getTime() + 86400000));
+      const dates = Array.from({ length: 7 }, (_, offset) =>
+        fmtIst(new Date(now.getTime() + offset * 86400000))
+      );
 
-      const [todaySched, tomorrowSched] = await Promise.all([
-        api.getSchedule(todayStr),
-        api.getSchedule(tomorrowStr),
-      ]);
+      const schedules = await Promise.all(dates.map((d) => api.getSchedule(d)));
 
       const seen = new Set<number>();
-      const combined = [...(todaySched.queue ?? []), ...(tomorrowSched.queue ?? [])].filter((q) => {
-        if (seen.has(q.booking_id)) return false;
-        seen.add(q.booking_id);
-        return true;
-      });
+      const combined = schedules
+        .flatMap((s) => s.queue ?? [])
+        .filter((q) => {
+          if (seen.has(q.booking_id)) return false;
+          seen.add(q.booking_id);
+          return true;
+        });
 
       return combined.map((q) => ({
         booking_id: q.booking_id,
