@@ -29,6 +29,7 @@ router = APIRouter(tags=["farmers"])
 def _field_brief(f: Field) -> FieldBriefOut:
     return FieldBriefOut(
         id=f.id,
+        village_id=f.village_id,
         label=f.label,
         area_acres=float(f.area_acres),
         entered_area=float(f.entered_area),

@@ -84,7 +84,8 @@ function BookingsContent() {
   const selectedField = selectedFarmer?.fields.find((fl) => fl.id === fieldId);
 
   const checkSlots = async () => {
-    if (!selectedField) return;
+    if (!selectedFarmer) return;
+    if (service !== "small_tool" && !selectedField) return;
     setSlotsLoading(true);
     setConflict(null);
     setSelectedSlot("");
@@ -92,8 +93,11 @@ function BookingsContent() {
       const res = await api.getAvailability({
         service,
         date,
-        village_id: selectedField.village_id,
+        village_id: selectedField?.village_id ?? selectedFarmer.village_id,
+        field_id: selectedField?.id,
         hours,
+        days: service === "small_tool" ? Math.max(1, Math.round(hours)) : undefined,
+        tool_kind: service === "small_tool" ? "sprayer" : undefined,
       });
       setSlots(res.slots);
       if (res.slots[0]) setSelectedSlot(res.slots[0].start_at);
@@ -118,14 +122,25 @@ function BookingsContent() {
     setSubmitting(true);
     setConflict(null);
     try {
-      const res = await api.createBooking({
-        farmer_id: selectedFarmer.id,
-        field_id: selectedField.id,
-        service,
-        start_at: startAt,
-        hours,
-        simulate_conflict: USE_MOCK && simulateConflict && !skipConflictDemo,
-      });
+      const payload =
+        service === "small_tool"
+          ? {
+              farmer_id: selectedFarmer.id,
+              service,
+              start_at: startAt,
+              days: Math.max(1, Math.round(hours)),
+              tool_kind: "sprayer" as const,
+              simulate_conflict: USE_MOCK && simulateConflict && !skipConflictDemo,
+            }
+          : {
+              farmer_id: selectedFarmer.id,
+              field_id: selectedField.id,
+              service,
+              start_at: startAt,
+              hours: service === "rotavator" ? hours : undefined,
+              simulate_conflict: USE_MOCK && simulateConflict && !skipConflictDemo,
+            };
+      const res = await api.createBooking(payload as Parameters<typeof api.createBooking>[0]);
       setConfirmed(res);
       setToast(`Booking #${res.id} confirmed — Hindi WhatsApp message queued!`);
     } catch (e) {

@@ -28,6 +28,7 @@ class FieldOut(BaseModel):
 
 class FieldBriefOut(BaseModel):
     id: int
+    village_id: int
     label: str
     area_acres: float
     entered_area: float

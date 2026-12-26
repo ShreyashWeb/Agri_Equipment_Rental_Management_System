@@ -317,20 +317,35 @@ export const api = {
     return field;
   },
 
-  // GET /availability?service=&date=&village_id=&hours=
+  // GET /availability?service=&date=&village_id=&hours=&field_id=&days=&tool_kind=
   async getAvailability(params: {
     service: ServiceCode;
     date: string;
-    village_id: number;
+    village_id?: number;
+    field_id?: number;
     hours?: number;
+    days?: number;
+    tool_kind?: "sprayer" | "water_pump";
   }): Promise<AvailabilityResponse> {
     if (!shouldUseMock()) {
       const qs = new URLSearchParams({
         service: params.service,
         date: params.date,
-        village_id: String(params.village_id),
-        hours: String(params.hours ?? 3),
       });
+      if (params.village_id !== undefined && Number.isFinite(params.village_id)) {
+        qs.set("village_id", String(params.village_id));
+      }
+      if (params.service === "small_tool") {
+        qs.set("days", String(params.days ?? 1));
+        qs.set("tool_kind", params.tool_kind ?? "sprayer");
+      } else {
+        if (params.field_id !== undefined && Number.isFinite(params.field_id)) {
+          qs.set("field_id", String(params.field_id));
+        }
+        if (params.hours !== undefined && Number.isFinite(params.hours)) {
+          qs.set("hours", String(params.hours));
+        }
+      }
       return request<AvailabilityResponse>(`/availability?${qs.toString()}`);
     }
     await delay(220);
