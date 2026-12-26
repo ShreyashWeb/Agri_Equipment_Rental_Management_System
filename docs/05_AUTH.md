@@ -60,7 +60,7 @@ Roles: owner, manager, staff, operator. The script also changes roles and deacti
 | Diesel, breakdowns | | yes | | yes |
 | Tool rentals | | yes | yes | |
 | Bills | view | yes | yes | |
-| Payments | view | yes | yes | |
+| Payments | view | yes (incl. reverse) | yes | |
 | Inbox | | yes | yes | |
 | Chat simulator | | yes | | |
 | Photos (upload) | | yes | yes | yes |
@@ -71,7 +71,7 @@ Roles: owner, manager, staff, operator. The script also changes roles and deacti
 - Service account JSON stays on the server and out of Git
 - Allow only the frontend origin in CORS
 - Limit authorised domains in the Firebase console
-- Log payments, priority changes, cancellations, stuck-time waivers and role changes in audit_log
+- Log payments, payment reversals, priority changes, cancellations, stuck-time waivers and role changes in audit_log
 - WhatsApp: verify the X-Hub-Signature-256 header on every webhook call
 - Chat simulator needs a manager login; it runs the same agent but never trusts a phone number from a non-manager
 - Uploads: only JPEG, PNG or WebP (checked by content), max 5 MB, random file names; viewing needs login

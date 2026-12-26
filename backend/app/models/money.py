@@ -47,10 +47,18 @@ class BillLine(Base):
 
 
 class Payment(Base):
+    """Append-only ledger: rows are never edited or deleted (enforced by a DB trigger).
+    Corrections are recorded as a negative reversal entry referencing the original payment."""
     __tablename__ = "payments"
     __table_args__ = (
         one_of("mode", PAYMENT_MODES),
-        CheckConstraint("amount_paise > 0", name="amount_positive"),
+        CheckConstraint(
+            "(reverses_payment_id IS NULL AND amount_paise > 0) OR "
+            "(reverses_payment_id IS NOT NULL AND amount_paise < 0 "
+            "AND reason IS NOT NULL AND length(trim(reason)) > 0)",
+            name="payment_or_reversal_valid",
+        ),
+        CheckConstraint("reverses_payment_id IS NULL OR reverses_payment_id <> id", name="no_self_reversal"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
@@ -58,6 +66,8 @@ class Payment(Base):
     amount_paise: Mapped[int] = mapped_column(Integer)
     mode: Mapped[str] = mapped_column(Text)
     reference: Mapped[str | None] = mapped_column(Text)  # UPI reference
+    reverses_payment_id: Mapped[int | None] = mapped_column(ForeignKey("payments.id"), unique=True)
+    reason: Mapped[str | None] = mapped_column(Text)     # required on reversals
     received_at: Mapped[datetime] = now_ts()
     by_user: Mapped[int] = mapped_column(ForeignKey("users.id"))
 

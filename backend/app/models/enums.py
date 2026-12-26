@@ -22,6 +22,7 @@ BOOKING_CHANNELS = ("web", "whatsapp", "phone")
 BILL_STATUSES = ("unpaid", "part_paid", "paid")
 PAYMENT_MODES = ("cash", "upi", "deposit")
 DEPOSIT_MODES = ("cash", "upi")
+DEPOSIT_STATUSES = ("held", "settled")
 
 INBOX_KINDS = ("chat_handover", "ai_error", "missed_call", "lead")
 INBOX_STATUSES = ("open", "done")

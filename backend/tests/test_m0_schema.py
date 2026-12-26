@@ -34,7 +34,8 @@ def test_money_columns_are_integers(engine):
     insp = inspect(engine)
     for table, column in [("bills", "total_paise"), ("bills", "paid_paise"), ("bills", "due_paise"),
                           ("payments", "amount_paise"), ("bookings", "estimate_paise"),
-                          ("diesel_logs", "amount_paise"), ("tool_rentals", "deposit_paise")]:
+                          ("diesel_logs", "amount_paise"), ("tool_rentals", "deposit_paise"),
+                          ("tool_rentals", "deposit_applied_paise"), ("tool_rentals", "refund_paise")]:
         col = next(c for c in insp.get_columns(table) if c["name"] == column)
         assert col["type"].python_type is int, f"{table}.{column} must be integer paise"
 
@@ -60,6 +61,14 @@ def test_service_reference_data(engine):
     assert rows["straw_reaper"].unit == "acre"
     assert rows["seed_drill"].required_kinds == ["tractor", "seed_drill", "operator"]
     assert rows["harvester"].required_kinds == ["harvester", "operator"]
+
+
+def test_payments_immutable_trigger_exists(engine):
+    with engine.connect() as conn:
+        trig = conn.execute(text(
+            "SELECT tgname FROM pg_trigger WHERE tgname = 'trg_payments_immutable' AND NOT tgisinternal"
+        )).scalar()
+    assert trig == "trg_payments_immutable"
 
 
 def test_migration_downgrade_and_upgrade(engine, test_url):

@@ -7,7 +7,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
 from app.models._common import now_ts, one_of, tstz
-from app.models.enums import DEPOSIT_MODES
+from app.models.enums import DEPOSIT_MODES, DEPOSIT_STATUSES
 
 
 class JobRecord(Base):
@@ -56,16 +56,27 @@ class DieselLog(Base):
 
 
 class ToolRental(Base):
+    """Tool deposits are held separately from dues until check-in, then settled into
+    deposit_applied_paise (recorded as a payment on the bill) + refund_paise."""
     __tablename__ = "tool_rentals"
     __table_args__ = (
         one_of("deposit_mode", DEPOSIT_MODES),
+        one_of("deposit_status", DEPOSIT_STATUSES),
         CheckConstraint("due_at > out_at", name="due_after_out"),
         CheckConstraint("in_at IS NULL OR in_at >= out_at", name="in_after_out"),
         CheckConstraint(
-            "deposit_paise >= 0 AND damage_paise >= 0 AND late_fee_paise >= 0 AND refund_paise >= 0",
+            "deposit_paise >= 0 AND damage_paise >= 0 AND late_fee_paise >= 0 "
+            "AND deposit_applied_paise >= 0 AND refund_paise >= 0",
             name="money_not_negative",
         ),
         CheckConstraint("late_days >= 0", name="late_days_not_negative"),
+        CheckConstraint(
+            "(in_at IS NULL AND deposit_status = 'held' AND deposit_applied_paise = 0 "
+            "AND refund_paise = 0 AND settled_at IS NULL) OR "
+            "(in_at IS NOT NULL AND deposit_status = 'settled' AND settled_at IS NOT NULL "
+            "AND deposit_applied_paise + refund_paise = deposit_paise)",
+            name="deposit_settled_on_checkin",
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
@@ -78,10 +89,13 @@ class ToolRental(Base):
     condition_in: Mapped[str | None] = mapped_column(Text)
     deposit_paise: Mapped[int] = mapped_column(Integer)
     deposit_mode: Mapped[str] = mapped_column(Text)
+    deposit_status: Mapped[str] = mapped_column(Text, server_default=text("'held'"), index=True)
+    deposit_applied_paise: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     damage_paise: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     late_days: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     late_fee_paise: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     refund_paise: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    settled_at: Mapped[datetime | None] = tstz()
     by_user_out: Mapped[int] = mapped_column(ForeignKey("users.id"))
     by_user_in: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
 

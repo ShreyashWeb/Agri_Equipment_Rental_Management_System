@@ -66,9 +66,9 @@ Stuck minutes are shown on the job and the bill; a manager may waive them, with 
 **Breakdown:** operator or manager reports it -> machine marked broken -> list of waiting farmers
 -> a message is queued to each of them.
 
-**Payment:** bill -> cash or UPI, full or part -> remaining amount is a due -> reminder.
+**Payment:** bill -> cash or UPI, full or part -> remaining amount is a due -> reminder. Payment records are never edited or deleted; mistakes are fixed with a reversal entry.
 
-**Small tool:** check out with deposit -> check in with condition -> late fee and damage -> refund.
+**Small tool:** check out with deposit (held separately from dues until check-in) -> check in with condition -> late fee and damage -> deposit settled and refund.
 
 **Login:** Firebase sign-in -> ID token sent to backend -> backend finds the role -> allowed screens.
 

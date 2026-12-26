@@ -2,11 +2,12 @@
 from decimal import Decimal
 
 import pytest
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import text
+from sqlalchemy.exc import DatabaseError, IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models import Bill, JobRecord, Resource, User
-from tests.factories import ist, make_booking, make_user
+from app.models import Bill, JobRecord, Payment, Resource, ToolRental, User
+from tests.factories import ist, make_booking, make_resource, make_user
 
 
 def _rejected(db: Session, fn) -> bool:
@@ -76,3 +77,116 @@ def test_priority_change_needs_a_reason(db):
 
 def test_operator_resource_needs_a_login(db):
     assert _rejected(db, lambda: db.add(Resource(type="operator", kind="operator", name="No Login")))
+
+
+def _make_bill(db: Session) -> Bill:
+    booking = make_booking(db, ist(2027, 6, 20, 6), ist(2027, 6, 20, 9))
+    bill = Bill(farmer_id=booking.farmer_id, booking_id=booking.id, total_paise=270000)
+    db.add(bill)
+    db.flush()
+    return bill
+
+
+def test_payment_cannot_be_edited_or_deleted(db):
+    staff = make_user(db, "staff")
+    bill = _make_bill(db)
+    p = Payment(bill_id=bill.id, amount_paise=100000, mode="cash", by_user=staff.id)
+    db.add(p)
+    db.flush()
+
+    with pytest.raises(DatabaseError) as upd:
+        with db.begin_nested():
+            db.execute(text("UPDATE payments SET amount_paise = 50000 WHERE id = :id"), {"id": p.id})
+    assert "cannot be edited or deleted" in str(upd.value)
+
+    with pytest.raises(DatabaseError) as dele:
+        with db.begin_nested():
+            db.execute(text("DELETE FROM payments WHERE id = :id"), {"id": p.id})
+    assert "cannot be edited or deleted" in str(dele.value)
+
+
+def test_payment_reversal_rules(db):
+    staff = make_user(db, "staff")
+    manager = make_user(db, "manager")
+    bill = _make_bill(db)
+
+    # Normal payment must be positive
+    assert _rejected(db, lambda: db.add(Payment(bill_id=bill.id, amount_paise=0, mode="cash", by_user=staff.id)))
+    assert _rejected(db, lambda: db.add(Payment(bill_id=bill.id, amount_paise=-100, mode="cash", by_user=staff.id)))
+
+    p = Payment(bill_id=bill.id, amount_paise=100000, mode="upi", reference="UTR1", by_user=staff.id)
+    db.add(p)
+    db.flush()
+
+    # Reversal must be negative and have a non-empty reason
+    assert _rejected(db, lambda: db.add(
+        Payment(bill_id=bill.id, amount_paise=100000, mode="upi", reverses_payment_id=p.id, reason="Oops", by_user=manager.id)
+    ))
+    assert _rejected(db, lambda: db.add(
+        Payment(bill_id=bill.id, amount_paise=-100000, mode="upi", reverses_payment_id=p.id, reason="   ", by_user=manager.id)
+    ))
+    assert _rejected(db, lambda: db.add(
+        Payment(bill_id=bill.id, amount_paise=-100000, mode="upi", reverses_payment_id=p.id, by_user=manager.id)
+    ))
+
+    # Valid reversal succeeds
+    rev = Payment(
+        bill_id=bill.id, amount_paise=-100000, mode="upi",
+        reverses_payment_id=p.id, reason="Duplicate UPI entry", by_user=manager.id,
+    )
+    db.add(rev)
+    db.flush()
+
+    # Reversing the same payment twice is rejected
+    assert _rejected(db, lambda: db.add(
+        Payment(bill_id=bill.id, amount_paise=-100000, mode="upi",
+                reverses_payment_id=p.id, reason="Second reversal", by_user=manager.id)
+    ))
+
+
+def test_tool_deposit_held_separately_until_checkin(db):
+    staff = make_user(db, "staff")
+    sprayer = make_resource(db, "tool", "sprayer")
+    booking = make_booking(db, ist(2027, 6, 20, 8), ist(2027, 6, 22, 8), service="small_tool")
+
+    # At check-out: deposit is held, no bill exists, applied/refund must be 0
+    rental = ToolRental(
+        booking_id=booking.id, resource_id=sprayer.id,
+        out_at=ist(2027, 6, 20, 8), due_at=ist(2027, 6, 22, 8),
+        condition_out="good", deposit_paise=100000, deposit_mode="cash", by_user_out=staff.id,
+    )
+    db.add(rental)
+    db.flush()
+    assert rental.deposit_status == "held"
+    assert rental.deposit_applied_paise == 0 and rental.refund_paise == 0 and rental.settled_at is None
+
+    # Cannot apply or refund deposit before check-in
+    assert _rejected(db, lambda: setattr(rental, "deposit_applied_paise", 60000))
+    db.refresh(rental)
+    assert _rejected(db, lambda: setattr(rental, "refund_paise", 40000))
+    db.refresh(rental)
+    assert _rejected(db, lambda: setattr(rental, "deposit_status", "settled"))
+    db.refresh(rental)
+
+    # At check-in: must settle and account for the full deposit (applied + refund == deposit)
+    checkin_time = ist(2027, 6, 22, 8)
+    assert _rejected(db, lambda: setattr(rental, "in_at", checkin_time))  # still 'held'
+    db.refresh(rental)
+    assert _rejected(db, lambda: (
+        setattr(rental, "in_at", checkin_time),
+        setattr(rental, "deposit_status", "settled"),
+        setattr(rental, "settled_at", checkin_time),
+        setattr(rental, "deposit_applied_paise", 60000),
+        setattr(rental, "refund_paise", 30000),  # 60k + 30k != 100k
+    ))
+    db.refresh(rental)
+
+    # Valid settlement at check-in succeeds
+    rental.in_at = checkin_time
+    rental.condition_in = "good"
+    rental.deposit_status = "settled"
+    rental.settled_at = checkin_time
+    rental.deposit_applied_paise = 60000
+    rental.refund_paise = 40000
+    rental.by_user_in = staff.id
+    db.flush()

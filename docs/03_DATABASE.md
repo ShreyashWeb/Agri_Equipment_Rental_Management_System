@@ -13,9 +13,9 @@
 | booking_resources | booking_id, resource_id, period tstzrange, active |
 | job_records | booking_id (unique), meter_start, meter_end, acres_done, stuck_minutes, photo_url, confirmed_at |
 | diesel_logs | resource_id, booking_id, litres, amount, filled_at, by_user |
-| tool_rentals | booking_id, out_at, due_at, in_at, condition_out, condition_in, deposit, damage, late_fee |
-| bills, bill_lines | farmer_id, booking_id, total, paid, status |
-| payments | bill_id, amount, mode (cash, upi), received_at, by_user |
+| tool_rentals | booking_id, out_at, due_at, in_at, condition_out, condition_in, deposit_paise, deposit_status (held, settled), deposit_applied_paise, damage_paise, late_fee_paise, refund_paise, settled_at |
+| bills, bill_lines | farmer_id, booking_id, total_paise, paid_paise, due_paise (generated), status |
+| payments | bill_id, amount_paise, mode (cash, upi, deposit), reverses_payment_id (unique), reason, received_at, by_user |
 | service_logs, spare_parts, breakdowns | maintenance |
 | subsidy_claims, loan_emis | owner tracking |
 | audit_log | user_id, action, before, after, at |
@@ -32,6 +32,14 @@ ALTER TABLE booking_resources ADD CONSTRAINT no_overlap
 - period includes travel time before the job.
 - Cancelling sets active = false.
 - Insert all rows of a booking in one transaction; on conflict return HTTP 409.
+
+## Payment ledger (append-only)
+- A database trigger blocks every `UPDATE` and `DELETE` on `payments`.
+- Corrections are made by inserting a negative reversal row (`reverses_payment_id` referencing the original payment, with a required `reason`). Each payment can be reversed at most once (`UNIQUE(reverses_payment_id)`).
+
+## Tool deposits
+- Held separately from dues (`tool_rentals.deposit_status = 'held'`, no bill or payment row) until check-in.
+- At check-in (`in_at IS NOT NULL`), the deposit is settled (`deposit_status = 'settled'`, `deposit_applied_paise + refund_paise = deposit_paise`), and `deposit_applied_paise` is applied to the bill as a `deposit` payment.
 
 ## Bigha
 Factor is per district and editable. Confirm the real local value; any seed value is sample data.

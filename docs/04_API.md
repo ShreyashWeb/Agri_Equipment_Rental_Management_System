@@ -39,6 +39,7 @@ Money is integer paise (270000 = Rs 2,700). Times are ISO 8601 with offset, retu
 | POST /bills/{id}/remind | Queue a WhatsApp due reminder to the farmer | manager, staff |
 | GET /payments?from=&to=&bill_id= | Payment list | owner, manager, staff |
 | POST /payments | Record payment (cash or upi) | manager, staff |
+| POST /payments/{id}/reverse | Reverse a payment (reason required; original row is never edited or deleted) | manager |
 | GET /dashboard?range=today,week,season | Numbers | owner, manager |
 | GET /dashboard/export?range= | CSV (only if time allows) | owner, manager |
 | GET /inbox | Chat, handover, missed-call and lead requests | manager, staff |
@@ -95,8 +96,8 @@ Every error has the same shape: `{"error": "<code>", "message": "<text>"}`, plus
 - Rotavator: (meter_end - meter_start) x hourly rate. Stuck minutes are shown on the job and the bill.
   A manager may waive stuck time (reason saved in audit_log); the bill then gets a minus line for those minutes.
 - Seed drill, harvester, straw reaper: confirmed acres x acre rate
-- Tools: days x 300; late days (Rs 300 each) shown as a separate line; refund = deposit - damage - unpaid charges,
-  not below 0 (balance becomes a due)
+- Tools: days x 300; late days (Rs 300 each) shown as a separate line. Deposits are tracked separately from dues (`held`) until check-in, then settled against the bill; refund = deposit - damage - unpaid charges, not below 0 (balance becomes a due)
+- Payments are append-only: payment records are never edited or deleted; corrections are made with a reversal entry (manager only, reason required, audited)
 - Group rate overrides the standard rate. No GST.
 - Each job adds its meter hours to the machine's engine_hours.
 
