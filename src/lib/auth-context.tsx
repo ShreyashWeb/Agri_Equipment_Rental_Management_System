@@ -100,11 +100,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    // Restore demo role session if user signed in via 1-click role card
+    const saved =
+      typeof window !== "undefined"
+        ? (window.localStorage.getItem(DEMO_STORAGE_KEY) as UserRole | null)
+        : null;
+    if (saved) {
+      setMockRole(saved, true);
+      api
+        .getMe()
+        .then((me) => setUser(normalizeMeResponse(me)))
+        .catch(() => setUser(null))
+        .finally(() => setLoading(false));
+      return;
+    }
+
     const auth = getFirebaseAuth();
     if (!USE_MOCK && auth) {
       const unsub = onAuthStateChanged(auth, async (nextUser) => {
         setFbUser(nextUser);
         if (nextUser) {
+          setMockRole("manager", false);
           await loadBackendProfile(nextUser);
         } else {
           setUser(null);
@@ -114,28 +130,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return () => unsub();
     }
 
-    // Mock / Demo mode restores last selected role
-    const saved =
-      typeof window !== "undefined"
-        ? (window.localStorage.getItem(DEMO_STORAGE_KEY) as UserRole | null)
-        : null;
-    if (saved) {
-      setMockRole(saved);
-      api
-        .getMe()
-        .then((me) => setUser(normalizeMeResponse(me)))
-        .catch(() => setUser(null))
-        .finally(() => setLoading(false));
-    } else {
-      setLoading(false);
-    }
+    setLoading(false);
   }, [loadBackendProfile]);
 
   const loginWithRoleDemo = useCallback(async (role: UserRole) => {
     setError(null);
     setLoading(true);
     try {
-      setMockRole(role);
+      setMockRole(role, true);
       if (typeof window !== "undefined") {
         window.localStorage.setItem(DEMO_STORAGE_KEY, role);
       }
@@ -217,6 +219,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (typeof window !== "undefined") {
       window.localStorage.removeItem(DEMO_STORAGE_KEY);
     }
+    setMockRole("manager", false);
     setUser(null);
     setFbUser(null);
     setError(null);

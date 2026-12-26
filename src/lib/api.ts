@@ -112,13 +112,19 @@ const mockState: {
 
 let tokenGetter: () => Promise<string | null> = async () => null;
 let activeMockRole: UserRole = "manager";
+let demoSessionActive = false;
 
 export function configureApiAuth(getter: () => Promise<string | null>) {
   tokenGetter = getter;
 }
 
-export function setMockRole(role: UserRole) {
+export function setMockRole(role: UserRole, isDemoSession = false) {
   activeMockRole = role;
+  demoSessionActive = isDemoSession;
+}
+
+function shouldUseMock(): boolean {
+  return USE_MOCK || demoSessionActive;
 }
 
 async function delay(ms = 180) {
@@ -205,28 +211,28 @@ function mockEstimatePaise(service: ServiceCode, areaAcres: number, hours = 3, i
 export const api = {
   // GET /me
   async getMe(): Promise<MeResponse> {
-    if (!USE_MOCK) return request<MeResponse>("/me");
+    if (!shouldUseMock()) return request<MeResponse>("/me");
     await delay(100);
     return DEMO_USERS[activeMockRole];
   },
 
   // GET /villages
   async getVillages(): Promise<Village[]> {
-    if (!USE_MOCK) return request<Village[]>("/villages");
+    if (!shouldUseMock()) return request<Village[]>("/villages");
     await delay(80);
     return VILLAGES;
   },
 
   // GET /resources
   async getResources(): Promise<Resource[]> {
-    if (!USE_MOCK) return request<Resource[]>("/resources");
+    if (!shouldUseMock()) return request<Resource[]>("/resources");
     await delay(80);
     return [...mockState.resources];
   },
 
   // GET /farmers?q=
   async getFarmers(query = ""): Promise<Farmer[]> {
-    if (!USE_MOCK) {
+    if (!shouldUseMock()) {
       const qs = query ? `?q=${encodeURIComponent(query)}` : "";
       return request<Farmer[]>(`/farmers${qs}`);
     }
@@ -244,7 +250,7 @@ export const api = {
 
   // GET /farmers/{id}
   async getFarmer(id: number): Promise<Farmer> {
-    if (!USE_MOCK) return request<Farmer>(`/farmers/${id}`);
+    if (!shouldUseMock()) return request<Farmer>(`/farmers/${id}`);
     await delay(100);
     const found = mockState.farmers.find((f) => f.id === id);
     if (!found) throw new ApiError(404, "Farmer not found");
@@ -253,7 +259,7 @@ export const api = {
 
   // POST /farmers
   async createFarmer(payload: CreateFarmerRequest): Promise<Farmer> {
-    if (!USE_MOCK) {
+    if (!shouldUseMock()) {
       return request<Farmer>("/farmers", {
         method: "POST",
         body: JSON.stringify(payload),
@@ -279,7 +285,7 @@ export const api = {
 
   // POST /fields
   async createField(payload: CreateFieldRequest): Promise<Field> {
-    if (!USE_MOCK) {
+    if (!shouldUseMock()) {
       return request<Field>("/fields", {
         method: "POST",
         body: JSON.stringify(payload),
@@ -314,7 +320,7 @@ export const api = {
     village_id: number;
     hours?: number;
   }): Promise<AvailabilityResponse> {
-    if (!USE_MOCK) {
+    if (!shouldUseMock()) {
       const qs = new URLSearchParams({
         service: params.service,
         date: params.date,
@@ -349,7 +355,7 @@ export const api = {
 
   // POST /bookings (handles 409 slot_taken)
   async createBooking(payload: CreateBookingRequest): Promise<BookingResponse> {
-    if (!USE_MOCK) {
+    if (!shouldUseMock()) {
       return request<BookingResponse>("/bookings", {
         method: "POST",
         body: JSON.stringify(payload),
@@ -441,7 +447,7 @@ export const api = {
 
   // PATCH /bookings/{id}
   async patchBooking(id: number, payload: PatchBookingRequest): Promise<void> {
-    if (!USE_MOCK) {
+    if (!shouldUseMock()) {
       await request(`/bookings/${id}`, {
         method: "PATCH",
         body: JSON.stringify(payload),
@@ -466,7 +472,7 @@ export const api = {
 
   // GET /schedule?date=
   async getSchedule(date: string): Promise<ScheduleResponse> {
-    if (!USE_MOCK) return request<ScheduleResponse>(`/schedule?date=${encodeURIComponent(date)}`);
+    if (!shouldUseMock()) return request<ScheduleResponse>(`/schedule?date=${encodeURIComponent(date)}`);
     await delay(160);
     return {
       ...structuredClone(mockState.schedule),
@@ -476,7 +482,7 @@ export const api = {
 
   // Operator jobs list (derived from GET /schedule or dedicated jobs view)
   async getOperatorJobs(): Promise<JobRecord[]> {
-    if (!USE_MOCK) {
+    if (!shouldUseMock()) {
       const sched = await request<ScheduleResponse>(`/schedule?date=${new Date().toISOString().slice(0, 10)}`);
       return sched.queue.map((q) => ({
         booking_id: q.booking_id,
@@ -501,7 +507,7 @@ export const api = {
 
   // POST /jobs/{booking_id}/start
   async startJob(bookingId: number, payload: StartJobRequest): Promise<JobRecord> {
-    if (!USE_MOCK) {
+    if (!shouldUseMock()) {
       return request<JobRecord>(`/jobs/${bookingId}/start`, {
         method: "POST",
         body: JSON.stringify(payload),
@@ -517,7 +523,7 @@ export const api = {
 
   // POST /jobs/{booking_id}/complete
   async completeJob(bookingId: number, payload: CompleteJobRequest): Promise<JobRecord> {
-    if (!USE_MOCK) {
+    if (!shouldUseMock()) {
       return request<JobRecord>(`/jobs/${bookingId}/complete`, {
         method: "POST",
         body: JSON.stringify(payload),
@@ -536,7 +542,7 @@ export const api = {
 
   // POST /jobs/{booking_id}/confirm
   async confirmJob(bookingId: number): Promise<{ job: JobRecord; bill: Bill }> {
-    if (!USE_MOCK) {
+    if (!shouldUseMock()) {
       return request<{ job: JobRecord; bill: Bill }>(`/jobs/${bookingId}/confirm`, {
         method: "POST",
       });
@@ -588,7 +594,7 @@ export const api = {
 
   // POST /diesel
   async logDiesel(payload: DieselEntryRequest): Promise<{ ok: boolean }> {
-    if (!USE_MOCK) {
+    if (!shouldUseMock()) {
       return request<{ ok: boolean }>("/diesel", {
         method: "POST",
         body: JSON.stringify(payload),
@@ -604,7 +610,7 @@ export const api = {
 
   // POST /breakdowns
   async reportBreakdown(payload: BreakdownRequest): Promise<MaintenanceAlert> {
-    if (!USE_MOCK) {
+    if (!shouldUseMock()) {
       return request<MaintenanceAlert>("/breakdowns", {
         method: "POST",
         body: JSON.stringify(payload),
@@ -631,14 +637,14 @@ export const api = {
 
   // Tools rental
   async getToolRentals(): Promise<ToolRental[]> {
-    if (!USE_MOCK) return request<ToolRental[]>("/tools");
+    if (!shouldUseMock()) return request<ToolRental[]>("/tools");
     await delay(130);
     return structuredClone(mockState.tools);
   },
 
   // POST /tools/{booking_id}/out
   async checkOutTool(bookingId: number, payload: ToolCheckOutRequest): Promise<ToolRental> {
-    if (!USE_MOCK) {
+    if (!shouldUseMock()) {
       return request<ToolRental>(`/tools/${bookingId}/out`, {
         method: "POST",
         body: JSON.stringify(payload),
@@ -667,7 +673,7 @@ export const api = {
 
   // POST /tools/{booking_id}/in
   async checkInTool(bookingId: number, payload: ToolCheckInRequest): Promise<ToolRental> {
-    if (!USE_MOCK) {
+    if (!shouldUseMock()) {
       return request<ToolRental>(`/tools/${bookingId}/in`, {
         method: "POST",
         body: JSON.stringify(payload),
@@ -692,7 +698,7 @@ export const api = {
 
   // GET /bills?status=
   async getBills(status?: string): Promise<Bill[]> {
-    if (!USE_MOCK) {
+    if (!shouldUseMock()) {
       const qs = status && status !== "all" ? `?status=${encodeURIComponent(status)}` : "";
       return request<Bill[]>(`/bills${qs}`);
     }
@@ -703,7 +709,7 @@ export const api = {
 
   // GET /bills/{id}
   async getBill(id: number): Promise<Bill> {
-    if (!USE_MOCK) return request<Bill>(`/bills/${id}`);
+    if (!shouldUseMock()) return request<Bill>(`/bills/${id}`);
     await delay(100);
     const bill = mockState.bills.find((b) => b.id === id);
     if (!bill) throw new ApiError(404, "Bill not found");
@@ -712,7 +718,7 @@ export const api = {
 
   // POST /payments
   async recordPayment(payload: CreatePaymentRequest): Promise<Bill> {
-    if (!USE_MOCK) {
+    if (!shouldUseMock()) {
       return request<Bill>("/payments", {
         method: "POST",
         body: JSON.stringify(payload),
@@ -739,20 +745,20 @@ export const api = {
 
   // GET /dashboard?range=today|week|season
   async getDashboard(range: DashboardRange): Promise<DashboardResponse> {
-    if (!USE_MOCK) return request<DashboardResponse>(`/dashboard?range=${range}`);
+    if (!shouldUseMock()) return request<DashboardResponse>(`/dashboard?range=${range}`);
     await delay(180);
     return buildDashboard(range, mockState.bills);
   },
 
   // GET /inbox
   async getInbox(): Promise<InboxMessage[]> {
-    if (!USE_MOCK) return request<InboxMessage[]>("/inbox");
+    if (!shouldUseMock()) return request<InboxMessage[]>("/inbox");
     await delay(140);
     return structuredClone(mockState.inbox);
   },
 
   async updateInboxStatus(id: number, status: InboxMessage["status"]): Promise<void> {
-    if (!USE_MOCK) return;
+    if (!shouldUseMock()) return;
     const msg = mockState.inbox.find((m) => m.id === id);
     if (msg) msg.status = status;
   },
@@ -763,7 +769,7 @@ export const api = {
     spares: SparePart[];
     payroll: OperatorPayroll[];
   }> {
-    if (!USE_MOCK) return request("/maintenance");
+    if (!shouldUseMock()) return request("/maintenance");
     await delay(130);
     return {
       alerts: structuredClone(mockState.alerts),
@@ -773,14 +779,14 @@ export const api = {
   },
 
   async resolveAlert(id: number): Promise<void> {
-    if (!USE_MOCK) return;
+    if (!shouldUseMock()) return;
     const alert = mockState.alerts.find((a) => a.id === id);
     if (alert) alert.resolved = true;
   },
 
   // ---------- CRM Booking Tickets (Frontend Design Doc Section 5 & 7) ----------
   async getCrmTickets(stage?: CrmTicketStage | "all"): Promise<CrmBookingTicket[]> {
-    if (!USE_MOCK) {
+    if (!shouldUseMock()) {
       const qs = stage && stage !== "all" ? `?status=${encodeURIComponent(stage)}` : "";
       return request<CrmBookingTicket[]>(`/bookings${qs}`);
     }
@@ -796,7 +802,7 @@ export const api = {
     id: string,
     payload: { machine: string; operator: string; notes?: string }
   ): Promise<CrmBookingTicket> {
-    if (!USE_MOCK) {
+    if (!shouldUseMock()) {
       return request<CrmBookingTicket>(`/assignments`, {
         method: "POST",
         body: JSON.stringify({ booking_id: id, ...payload }),
@@ -817,7 +823,7 @@ export const api = {
     id: string,
     payload: { kind: "rain_delay" | "cancel"; reason: string }
   ): Promise<CrmBookingTicket> {
-    if (!USE_MOCK) {
+    if (!shouldUseMock()) {
       return request<CrmBookingTicket>(`/bookings/${id}`, {
         method: "PATCH",
         body: JSON.stringify({
@@ -841,7 +847,7 @@ export const api = {
 
   // ---------- Public Farmer SMS/WhatsApp Confirmation Link (/confirm/[token]) ----------
   async getFarmerConfirmByToken(token: string): Promise<FarmerConfirmDetails> {
-    if (!USE_MOCK) {
+    if (!shouldUseMock()) {
       return request<FarmerConfirmDetails>(`/jobs/confirm/${encodeURIComponent(token)}`);
     }
     await delay(160);
@@ -856,7 +862,7 @@ export const api = {
     token: string,
     payload: { action: "confirm" | "dispute"; note?: string }
   ): Promise<FarmerConfirmDetails> {
-    if (!USE_MOCK) {
+    if (!shouldUseMock()) {
       return request<FarmerConfirmDetails>(`/jobs/confirm/${encodeURIComponent(token)}`, {
         method: "POST",
         body: JSON.stringify(payload),

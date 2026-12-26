@@ -77,7 +77,7 @@ const ROLE_CARDS: {
 ];
 
 export default function LoginPage() {
-  const { user, isDemoMode, loginWithEmail, loginWithGoogle, loginWithRoleDemo, error } = useAuth();
+  const { user, loginWithEmail, loginWithGoogle, loginWithRoleDemo, error } = useAuth();
   const { lang, toggleLang, t } = useLanguage();
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -197,7 +197,6 @@ export default function LoginPage() {
             </button>
           </div>
 
-          {isDemoMode && (
             <div className="rounded-2xl border border-harvest-200 bg-harvest-50 p-4">
               <div className="mb-3 flex items-center justify-between">
                 <span className="text-xs font-bold uppercase tracking-wide text-harvest-800">
@@ -237,7 +236,6 @@ export default function LoginPage() {
                 })}
               </div>
             </div>
-          )}
 
           <div className="card p-6">
             <button
