@@ -491,7 +491,143 @@ export const api = {
 
   // GET /schedule?date=
   async getSchedule(date: string): Promise<ScheduleResponse> {
-    if (!shouldUseMock()) return request<ScheduleResponse>(`/schedule?date=${encodeURIComponent(date)}`);
+    if (!shouldUseMock()) {
+      // Backend returns { date, items, waiting_queue }; normalize to frontend ScheduleResponse
+      const raw = await request<{
+        date: string;
+        queue?: ScheduleResponse["queue"];
+        resources?: ScheduleResponse["resources"];
+        operators?: ScheduleResponse["operators"];
+        items?: {
+          booking_id: number;
+          farmer_name: string;
+          village?: string | null;
+          field_label?: string | null;
+          area_acres?: number | null;
+          service: ServiceCode;
+          status: ScheduleResponse["queue"][number]["status"];
+          start_at: string;
+          end_at: string;
+          travel_minutes?: number;
+          priority?: number;
+          resources?: string[];
+        }[];
+        waiting_queue?: {
+          booking_id: number;
+          farmer_name: string;
+          village?: string | null;
+          service: ServiceCode;
+          status: ScheduleResponse["queue"][number]["status"];
+          priority?: number;
+          requested_at: string;
+        }[];
+      }>(`/schedule?date=${encodeURIComponent(date)}`);
+
+      if (Array.isArray(raw.queue) && Array.isArray(raw.resources) && Array.isArray(raw.operators)) {
+        return raw as ScheduleResponse;
+      }
+
+      const items = raw.items ?? [];
+      const waiting = raw.waiting_queue ?? [];
+      const queue: ScheduleResponse["queue"] = [
+        ...items.map((it, idx) => ({
+          booking_id: it.booking_id,
+          queue_position: idx + 1,
+          farmer_id: 0,
+          farmer_name: it.farmer_name,
+          farmer_phone: "",
+          village: it.village ?? "",
+          field_label: it.field_label ?? "—",
+          area_acres: it.area_acres ?? 0,
+          crop: "—",
+          service: it.service,
+          start_at: it.start_at,
+          end_at: it.end_at,
+          travel_min: it.travel_minutes ?? 0,
+          status: it.status,
+          resources: it.resources ?? [],
+          operator_id: 0,
+          operator_name: (it.resources ?? []).slice(-1)[0] ?? "Operator",
+          estimate_paise: 0,
+        })),
+        ...waiting.map((w, idx) => ({
+          booking_id: w.booking_id,
+          queue_position: items.length + idx + 1,
+          farmer_id: 0,
+          farmer_name: w.farmer_name,
+          farmer_phone: "",
+          village: w.village ?? "",
+          field_label: "—",
+          area_acres: 0,
+          crop: "—",
+          service: w.service,
+          start_at: w.requested_at,
+          end_at: w.requested_at,
+          travel_min: 0,
+          status: w.status,
+          resources: [],
+          operator_id: 0,
+          operator_name: "Unassigned",
+          estimate_paise: 0,
+        })),
+      ];
+
+      // Build simple timeline blocks per assigned resource name
+      const resMap = new Map<string, ScheduleResponse["resources"][number]>();
+      items.forEach((it, i) => {
+        const startH = new Date(it.start_at).getHours() + new Date(it.start_at).getMinutes() / 60;
+        const endH = new Date(it.end_at).getHours() + new Date(it.end_at).getMinutes() / 60;
+        for (const rName of it.resources ?? []) {
+          if (!resMap.has(rName)) {
+            resMap.set(rName, {
+              resource_id: i + 1,
+              resource_name: rName,
+              resource_type: rName.toLowerCase().includes("harvester")
+                ? "harvester"
+                : rName.toLowerCase().includes("tractor")
+                ? "tractor"
+                : rName.toLowerCase().includes("drill")
+                ? "seed_drill"
+                : rName.toLowerCase().includes("rotavator")
+                ? "rotavator"
+                : rName.toLowerCase().includes("reaper")
+                ? "straw_reaper"
+                : "operator",
+              status: "busy",
+              slots: [],
+            });
+          }
+          resMap.get(rName)!.slots.push({
+            start_hour: Math.max(6, startH),
+            end_hour: Math.min(20, Math.max(startH + 0.5, endH)),
+            label: `${it.farmer_name} (${it.service})`,
+            village: it.village ?? undefined,
+            kind: "job",
+          });
+        }
+      });
+
+      const opCounts = new Map<string, number>();
+      items.forEach((it) => {
+        const opName = (it.resources ?? []).slice(-1)[0];
+        if (opName) opCounts.set(opName, (opCounts.get(opName) ?? 0) + 1);
+      });
+      const operators: ScheduleResponse["operators"] = Array.from(opCounts.entries()).map(
+        ([name, count], idx) => ({
+          id: idx + 1,
+          name,
+          status: "on_job",
+          jobs_today: count,
+        })
+      );
+
+      return {
+        date: raw.date ?? date,
+        queue,
+        resources: Array.from(resMap.values()),
+        operators,
+      };
+    }
     await delay(160);
     return {
       ...structuredClone(mockState.schedule),
@@ -499,11 +635,11 @@ export const api = {
     };
   },
 
-  // Operator jobs list (derived from GET /schedule or dedicated jobs view)
+  // Operator jobs list (derived from GET /schedule)
   async getOperatorJobs(): Promise<JobRecord[]> {
     if (!shouldUseMock()) {
-      const sched = await request<ScheduleResponse>(`/schedule?date=${new Date().toISOString().slice(0, 10)}`);
-      return sched.queue.map((q) => ({
+      const sched = await api.getSchedule(new Date().toISOString().slice(0, 10));
+      return (sched.queue ?? []).map((q) => ({
         booking_id: q.booking_id,
         farmer_name: q.farmer_name,
         farmer_phone: q.farmer_phone,
@@ -764,14 +900,79 @@ export const api = {
 
   // GET /dashboard?range=today|week|season
   async getDashboard(range: DashboardRange): Promise<DashboardResponse> {
-    if (!shouldUseMock()) return request<DashboardResponse>(`/dashboard?range=${range}`);
+    if (!shouldUseMock()) {
+      const raw = await request<Partial<DashboardResponse> & {
+        machines?: Partial<DashboardResponse["machines"][number]>[];
+        dues_by_village?: { village_id?: number; village: string; due_paise: number; farmers_count?: number }[];
+      }>(`/dashboard?range=${range}`);
+
+      const duesList = (raw.dues_by_village ?? []).map((v) => ({
+        village: v.village,
+        farmers_count: v.farmers_count ?? 1,
+        due_paise: v.due_paise ?? 0,
+      }));
+      const totalDue = raw.total_due_paise ?? duesList.reduce((acc, v) => acc + v.due_paise, 0);
+      const income = raw.income_paise ?? 0;
+
+      return {
+        range: raw.range ?? range,
+        income_paise: income,
+        running_cost_paise: raw.running_cost_paise ?? 0,
+        total_due_paise: totalDue,
+        collected_paise: raw.collected_paise ?? Math.max(0, income - totalDue),
+        active_jobs: raw.active_jobs ?? 0,
+        machines: (raw.machines ?? []).map((m, idx) => ({
+          id: m.id ?? idx + 1,
+          name: m.name ?? `Machine ${idx + 1}`,
+          type:
+            m.type ??
+            ((m.name ?? "").toLowerCase().includes("harvester") ? "harvester" : "tractor"),
+          income_paise: m.income_paise ?? 0,
+          cost_paise: m.cost_paise ?? 0,
+          busy_percent: m.busy_percent ?? 0,
+          jobs_count: m.jobs_count ?? (m.income_paise && m.income_paise > 0 ? 1 : 0),
+          maintenance_status: m.maintenance_status ?? "healthy",
+        })),
+        dues_by_village: duesList,
+        subsidy_claim: raw.subsidy_claim ?? {
+          machine: "Combine Harvester 1",
+          percent: 40,
+          claim_paise: 0,
+          status: "pending_verification",
+          updated_at: new Date().toISOString().slice(0, 10),
+        },
+        emi_dues: raw.emi_dues ?? [],
+      };
+    }
     await delay(180);
     return buildDashboard(range, mockState.bills);
   },
 
   // GET /inbox
   async getInbox(): Promise<InboxMessage[]> {
-    if (!shouldUseMock()) return request<InboxMessage[]>("/inbox");
+    if (!shouldUseMock()) {
+      const raw = await request<
+        (Partial<InboxMessage> & { kind?: string; phone?: string | null; text?: string | null; created_at?: string })[]
+      >("/inbox");
+      return (raw ?? []).map((item) => ({
+        id: item.id ?? 0,
+        channel:
+          item.channel ??
+          (item.kind === "missed_call" ? "missed_call" : "whatsapp_text"),
+        farmer_name: item.farmer_name ?? (item.phone ? `Farmer (${item.phone})` : "Unknown"),
+        farmer_phone: item.farmer_phone ?? item.phone ?? "",
+        village: item.village ?? "—",
+        received_at: item.received_at ?? item.created_at ?? new Date().toISOString(),
+        raw_hindi: item.raw_hindi ?? item.text ?? "",
+        parsed_summary: item.parsed_summary ?? item.text ?? "",
+        status:
+          item.status === "converted" || item.status === "dismissed"
+            ? item.status
+            : (item.status as string) === "done"
+            ? "converted"
+            : "new",
+      }));
+    }
     await delay(140);
     return structuredClone(mockState.inbox);
   },
