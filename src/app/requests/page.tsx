@@ -25,6 +25,7 @@ import {
   Toast,
 } from "@/components/ui";
 import { api } from "@/lib/api";
+import { useLanguage } from "@/lib/i18n";
 import {
   BILL_STATUS_META,
   cn,
@@ -45,6 +46,7 @@ const STAGES: Array<{ id: CrmTicketStage | "all"; label: string }> = [
 ];
 
 export default function RequestsPage() {
+  const { t } = useLanguage();
   const [tickets, setTickets] = useState<CrmBookingTicket[]>([]);
   const [stage, setStage] = useState<CrmTicketStage | "all">("all");
   const [query, setQuery] = useState("");
@@ -123,12 +125,15 @@ export default function RequestsPage() {
   return (
     <AppShell allowedRoles={["manager", "staff"]}>
       <PageHeader
-        title="CRM Requests Queue"
-        hindiSubtitle="अनुरोध → पुष्टि व आवंटन → कार्य प्रगति → पूर्ण बिल"
-        subtitle="Tickets ordered by request time. Rain delays and cancellations require a reason; payment status is tracked separately."
+        title={t("CRM Requests Queue", "अनुरोध कतार (CRM)")}
+        hindiSubtitle={t("Registration → Progress → Completed / Cancelled", "अनुरोध → पुष्टि व आवंटन → कार्य प्रगति → पूर्ण बिल")}
+        subtitle={t(
+          "Tickets ordered by request time. Rain delays and cancellations require a reason; payment status is tracked separately.",
+          "समय के अनुसार टिकट। बारिश की देरी और रद्द करने का कारण लिखना अनिवार्य है।"
+        )}
         action={
           <Link href="/bookings" className="btn-primary text-xs">
-            + New Booking
+            {t("+ New Booking", "+ नई बुकिंग")}
           </Link>
         }
       />

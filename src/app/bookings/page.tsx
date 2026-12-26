@@ -14,6 +14,7 @@ import {
 import { AppShell } from "@/components/AppShell";
 import { Badge, ErrorState, LoadingState, PageHeader, Toast } from "@/components/ui";
 import { api, ApiError, USE_MOCK } from "@/lib/api";
+import { useLanguage } from "@/lib/i18n";
 import { cn, formatINR, formatTime, SERVICE_META } from "@/lib/format";
 import type {
   AvailabilitySlot,
@@ -32,6 +33,7 @@ const SERVICES: ServiceCode[] = [
 ];
 
 function BookingsContent() {
+  const { t } = useLanguage();
   const params = useSearchParams();
   const [farmers, setFarmers] = useState<Farmer[]>([]);
   const [loading, setLoading] = useState(true);
@@ -140,8 +142,11 @@ function BookingsContent() {
   return (
     <AppShell allowedRoles={["manager", "staff"]}>
       <PageHeader
-        title="New Booking"
-        subtitle="Check free slots with travel time between villages. Backend blocks double-bookings automatically."
+        title={t("New Booking", "नई बुकिंग")}
+        subtitle={t(
+          "Check free slots with travel time between villages. Backend blocks double-bookings automatically.",
+          "गांवों के बीच समय के साथ खाली स्लॉट देखें। डबल-बुकिंग अपने आप रुकती है।"
+        )}
       />
 
       {loading ? (

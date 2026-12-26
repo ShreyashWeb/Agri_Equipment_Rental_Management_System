@@ -8,64 +8,77 @@ import {
   BarChart3,
   CheckCircle2,
   ClipboardList,
+  Languages,
   ShieldCheck,
   Sprout,
   Tractor,
   Users,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
+import { useLanguage } from "@/lib/i18n";
 import { ROLE_META } from "@/lib/format";
 import type { UserRole } from "@/lib/types";
 
 const ROLE_CARDS: {
   role: UserRole;
   title: string;
+  titleHi: string;
   name: string;
   email: string;
   password: string;
   icon: React.ComponentType<{ className?: string }>;
   highlight: string;
+  highlightHi: string;
 }[] = [
   {
     role: "owner",
     title: "Owner",
+    titleHi: "मालिक (Owner)",
     name: "Mahesh Patidar",
     email: "owner@dhartirentals.in",
     password: "owner123",
     icon: BarChart3,
     highlight: "Revenue, machine work, maintenance & dues only",
+    highlightHi: "आय, मशीन का काम, रखरखाव और बकाया",
   },
   {
     role: "manager",
     title: "Manager",
+    titleHi: "मैनेजर (Manager)",
     name: "Asha Verma",
     email: "asha@dhartirentals.in",
     password: "manager123",
     icon: ShieldCheck,
     highlight: "Requests, bookings, calendar, diesel & bills",
+    highlightHi: "अनुरोध, बुकिंग, कैलेंडर, डीज़ल और बिल",
   },
   {
     role: "staff",
     title: "Office Staff",
+    titleHi: "ऑफिस स्टाफ (Staff)",
     name: "Vikas Solanki",
     email: "office@dhartirentals.in",
     password: "staff123",
     icon: ClipboardList,
     highlight: "Bookings, farmers, small tools & payments (no profit dashboard)",
+    highlightHi: "बुकिंग, किसान, छोटे उपकरण और भुगतान",
   },
   {
     role: "operator",
     title: "Operator (Phone)",
+    titleHi: "ऑपरेटर (Operator)",
     name: "Ramesh Yadav",
     email: "ramesh@dhartirentals.in",
     password: "operator123",
     icon: Tractor,
     highlight: "हिंदी लेबल • Own jobs only, meter, photo & diesel",
+    highlightHi: "केवल अपने काम, मीटर रीडिंग, फोटो और डीज़ल",
   },
 ];
 
 export default function LoginPage() {
   const { user, isDemoMode, loginWithEmail, loginWithGoogle, loginWithRoleDemo, error } = useAuth();
+  const { lang, toggleLang, t } = useLanguage();
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -114,20 +127,26 @@ export default function LoginPage() {
 
         <div className="relative my-10 space-y-6">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-medium text-harvest-200">
-            <Users className="h-3.5 w-3.5" /> Serving 1,200 farmers across 40 villages
+            <Users className="h-3.5 w-3.5" /> {t("Serving 1,200 farmers across 40 villages", "इंदौर के 40 गांवों के 1,200 किसानों की सेवा")}
           </span>
           <h1 className="text-3xl font-bold leading-tight tracking-tight lg:text-4xl">
-            From the first phone call to the last payment after harvest.
+            {t(
+              "From the first phone call to the last payment after harvest.",
+              "पहले फोन कॉल से लेकर फसल कटाई के आखिरी भुगतान तक।"
+            )}
           </h1>
           <p className="text-sm leading-relaxed text-dharti-100/90">
-            One digital backbone replacing diaries, lost WhatsApp voice notes, bigha disputes, and the paper khata. Built for soybean monsoon sowing & wheat winter harvest.
+            {t(
+              "One digital backbone replacing diaries, lost WhatsApp voice notes, bigha disputes, and the paper khata. Built for soybean monsoon sowing & wheat winter harvest.",
+              "डायरी, खोए हुए व्हाट्सएप संदेश, बीघा विवाद और कागज़ी खाते की जगह एक डिजिटल प्लेटफॉर्म।"
+            )}
           </p>
           <ul className="space-y-2.5 text-sm text-dharti-100">
             {[
-              "Zero double-bookings with travel time between villages",
-              "Fields saved once in acres; meter readings & farmer confirm",
-              "Small tool deposits, late fees & damage refunds tracked",
-              "No GST agricultural billing with UPI & cash part payments",
+              t("Zero double-bookings with travel time between villages", "गांवों के बीच आने-जाने के समय के साथ डबल बुकिंग से बचाव"),
+              t("Fields saved once in acres; meter readings & farmer confirm", "खेत एक बार एकड़ में सेव; मीटर रीडिंग और किसान की पुष्टि"),
+              t("Small tool deposits, late fees & damage refunds tracked", "छोटे उपकरणों की जमा राशि, लेट फीस और रिफंड का पूरा हिसाब"),
+              t("No GST agricultural billing with UPI & cash part payments", "बिना GST कृषि बिलिंग और नकद / UPI से आंशिक भुगतान"),
             ].map((point) => (
               <li key={point} className="flex items-start gap-2.5">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-harvest-400" />
@@ -156,21 +175,36 @@ export default function LoginPage() {
       {/* Sign-in Panel */}
       <div className="flex items-center justify-center bg-soil-50 p-6 lg:col-span-7 lg:p-12">
         <div className="w-full max-w-lg space-y-6">
-          <div>
-            <h2 className="text-2xl font-bold text-soil-900">Sign in to Dharti</h2>
-            <p className="mt-1 text-sm text-soil-600">
-              Office, Owner, and Operator portal. Farmers book directly on WhatsApp.
-            </p>
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-2xl font-bold text-soil-900">
+                {t("Sign in to Dharti", "धरती पोर्टल में लॉगिन करें")}
+              </h2>
+              <p className="mt-1 text-sm text-soil-600">
+                {t(
+                  "Office, Owner, and Operator portal. Farmers book directly on WhatsApp.",
+                  "ऑफिस, मालिक और ऑपरेटर के लिए। किसान सीधे व्हाट्सएप से बुकिंग करते हैं।"
+                )}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={toggleLang}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-soil-200 bg-white px-3 py-2 text-xs font-bold text-dharti-800 shadow-sm hover:bg-soil-50"
+            >
+              <Languages className="h-4 w-4" />
+              {lang === "hi" ? "English" : "हिंदी"}
+            </button>
           </div>
 
           {isDemoMode && (
             <div className="rounded-2xl border border-harvest-200 bg-harvest-50 p-4">
               <div className="mb-3 flex items-center justify-between">
                 <span className="text-xs font-bold uppercase tracking-wide text-harvest-800">
-                  Separate Role Logins (Role-Isolated Access)
+                  {t("Separate Role Logins (Role-Isolated Access)", "अलग-अलग भूमिका लॉगिन (रोल के अनुसार)")}
                 </span>
                 <span className="rounded-full bg-harvest-200/70 px-2 py-0.5 text-[10px] font-bold text-harvest-900">
-                  Click to Sign In
+                  {t("Click to Sign In", "लॉगिन करें")}
                 </span>
               </div>
               <div className="grid gap-2.5 sm:grid-cols-2">
@@ -187,10 +221,12 @@ export default function LoginPage() {
                         <Icon className="h-4.5 w-4.5" />
                       </div>
                       <div className="min-w-0">
-                        <p className="text-sm font-bold text-soil-900">{card.title}</p>
+                        <p className="text-sm font-bold text-soil-900">
+                          {lang === "hi" ? card.titleHi : card.title}
+                        </p>
                         <p className="text-[11px] font-medium text-dharti-800">{card.name}</p>
                         <p className="mt-0.5 text-[11px] leading-snug text-soil-500">
-                          {card.highlight}
+                          {lang === "hi" ? card.highlightHi : card.highlight}
                         </p>
                         <p className="mt-1 font-mono text-[10px] text-soil-400">
                           {card.email} / {card.password}
@@ -227,13 +263,13 @@ export default function LoginPage() {
                   d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
                 />
               </svg>
-              Continue with Google (Firebase)
+              {t("Continue with Google (Firebase)", "Google से लॉगिन करें (Firebase)")}
             </button>
 
             <div className="my-4 flex items-center gap-3">
               <div className="h-px flex-1 bg-soil-200" />
               <span className="text-[11px] font-semibold uppercase tracking-wide text-soil-400">
-                Or email & password
+                {t("Or email & password", "या ईमेल और पासवर्ड से")}
               </span>
               <div className="h-px flex-1 bg-soil-200" />
             </div>
@@ -241,7 +277,7 @@ export default function LoginPage() {
             <form onSubmit={handleEmailSubmit} className="space-y-3.5">
               <div>
                 <label className="label-text" htmlFor="email">
-                  Email
+                  {t("Email", "ईमेल")}
                 </label>
                 <input
                   id="email"
@@ -255,7 +291,7 @@ export default function LoginPage() {
               </div>
               <div>
                 <label className="label-text" htmlFor="password">
-                  Password
+                  {t("Password", "पासवर्ड")}
                 </label>
                 <input
                   id="password"
@@ -273,7 +309,7 @@ export default function LoginPage() {
                 </p>
               )}
               <button type="submit" disabled={submitting} className="btn-primary w-full">
-                {submitting ? "Signing in..." : "Sign in"}
+                {submitting ? t("Signing in...", "लॉगिन हो रहा है...") : t("Sign in", "लॉगिन करें")}
                 <ArrowRight className="h-4 w-4" />
               </button>
             </form>
@@ -281,13 +317,17 @@ export default function LoginPage() {
 
           <div className="flex items-center justify-between rounded-xl border border-dharti-200 bg-dharti-50/80 px-4 py-3 text-xs">
             <span className="text-dharti-900">
-              <strong>Farmer role?</strong> Farmers open a direct SMS/WhatsApp link (no login).
+              <strong>{t("Farmer role?", "किसान?")}</strong>{" "}
+              {t(
+                "Farmers open a direct SMS/WhatsApp link (no login).",
+                "किसान सीधे SMS/WhatsApp लिंक से पुष्टि करते हैं।"
+              )}
             </span>
             <Link
               href="/confirm/demo-bk-1001"
               className="shrink-0 font-bold text-dharti-800 underline"
             >
-              Preview link →
+              {t("Preview link →", "लिंक देखें →")}
             </Link>
           </div>
         </div>

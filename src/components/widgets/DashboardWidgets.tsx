@@ -29,6 +29,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { Badge } from "@/components/ui";
+import { useLanguage } from "@/lib/i18n";
 import { cn, formatDate, formatINR } from "@/lib/format";
 import type {
   DashboardResponse,
@@ -51,6 +52,7 @@ export interface DashboardWidgetDef {
 }
 
 function FleetSummaryWidget({ data }: { data: DashboardResponse }) {
+  const { t } = useLanguage();
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<"all" | "tractor" | "harvester">("all");
   const [page, setPage] = useState(1);
@@ -82,37 +84,37 @@ function FleetSummaryWidget({ data }: { data: DashboardResponse }) {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="card p-5">
           <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-soil-500">
-            <span>Total Income</span>
+            <span>{t("Total Income", "कुल आय")}</span>
             <TrendingUp className="h-4 w-4 text-dharti-700" />
           </div>
           <p className="mt-2 text-2xl font-bold text-soil-900">{formatINR(data.income_paise)}</p>
-          <p className="mt-1 text-xs text-soil-500">{data.active_jobs} jobs • No GST</p>
+          <p className="mt-1 text-xs text-soil-500">{data.active_jobs} {t("jobs • No GST", "काम • कोई GST नहीं")}</p>
         </div>
         <div className="card p-5">
           <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-soil-500">
-            <span>Running Cost</span>
+            <span>{t("Running Cost", "चलने का खर्च")}</span>
             <TrendingDown className="h-4 w-4 text-harvest-600" />
           </div>
           <p className="mt-2 text-2xl font-bold text-soil-900">{formatINR(data.running_cost_paise)}</p>
-          <p className="mt-1 text-xs text-soil-500">Diesel, service & spares</p>
+          <p className="mt-1 text-xs text-soil-500">{t("Diesel, service & spares", "डीज़ल, सर्विस और पुर्जे")}</p>
         </div>
         <div className="card p-5">
           <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-soil-500">
-            <span>Net Operating</span>
+            <span>{t("Net Operating", "शुद्ध लाभ")}</span>
             <IndianRupee className="h-4 w-4 text-dharti-700" />
           </div>
           <p className="mt-2 text-2xl font-bold text-dharti-800">{formatINR(netPaise)}</p>
           <p className="mt-1 text-xs text-dharti-700">
-            {data.income_paise > 0 ? `${Math.round((netPaise / data.income_paise) * 100)}% margin` : "—"}
+            {data.income_paise > 0 ? `${Math.round((netPaise / data.income_paise) * 100)}% ${t("margin", "मार्जिन")}` : "—"}
           </p>
         </div>
         <div className="card border-red-200/70 bg-red-50/40 p-5">
           <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-red-700">
-            <span>Pending Dues</span>
+            <span>{t("Pending Dues", "बकाया राशि")}</span>
             <Wallet className="h-4 w-4 text-red-600" />
           </div>
           <p className="mt-2 text-2xl font-bold text-red-800">{formatINR(data.total_due_paise)}</p>
-          <p className="mt-1 text-xs text-red-700">Across {data.dues_by_village.length} villages</p>
+          <p className="mt-1 text-xs text-red-700">{t("Across", "कुल")} {data.dues_by_village.length} {t("villages", "गांवों में")}</p>
         </div>
       </div>
 
@@ -438,6 +440,7 @@ function MaintenanceRequirementsWidget({
   alerts: MaintenanceAlert[];
   spares: SparePart[];
 }) {
+  const { t } = useLanguage();
   const needsAttention = data.machines.filter(
     (m) => m.maintenance_status && m.maintenance_status !== "healthy"
   );
@@ -455,10 +458,13 @@ function MaintenanceRequirementsWidget({
           </div>
           <div>
             <h2 className="text-base font-bold text-soil-900">
-              Machine Work Done & Maintenance Requirements
+              {t("Machine Work Done & Maintenance Requirements", "मशीनों का काम और रखरखाव की ज़रूरत")}
             </h2>
             <p className="text-xs text-soil-500">
-              Which machine worked how much, upcoming service by engine hours, and spares needed
+              {t(
+                "Which machine worked how much, upcoming service by engine hours, and spares needed",
+                "किस मशीन ने कितना काम किया, इंजन घंटे के अनुसार सर्विस और जरूरी पुर्जे"
+              )}
             </p>
           </div>
         </div>

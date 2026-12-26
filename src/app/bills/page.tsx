@@ -20,6 +20,7 @@ import {
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { useLanguage } from "@/lib/i18n";
 import {
   BILL_STATUS_META,
   cn,
@@ -31,6 +32,7 @@ import type { Bill, PaymentMethod } from "@/lib/types";
 
 export default function BillsPage() {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const [bills, setBills] = useState<Bill[]>([]);
   const [filter, setFilter] = useState<"all" | "unpaid" | "part_paid" | "paid">("all");
   const [loading, setLoading] = useState(true);
@@ -94,8 +96,11 @@ export default function BillsPage() {
   return (
     <AppShell allowedRoles={["owner", "manager", "staff"]}>
       <PageHeader
-        title="Bills & Payments"
-        subtitle="One clear bill per job (No GST on farm machinery hire). Cash or UPI, full or part payments."
+        title={t("Bills & Payments", "बिल और भुगतान (खाता)")}
+        subtitle={t(
+          "One clear bill per job (No GST on farm machinery hire). Cash or UPI, full or part payments.",
+          "हर काम का साफ बिल (कोई GST नहीं)। नकद या UPI, पूरा या आंशिक भुगतान।"
+        )}
       />
 
       {/* Dues by village strip */}

@@ -18,10 +18,12 @@ import {
   Toast,
 } from "@/components/ui";
 import { api } from "@/lib/api";
+import { useLanguage } from "@/lib/i18n";
 import { formatTime, SERVICE_META } from "@/lib/format";
 import type { InboxMessage } from "@/lib/types";
 
 export default function InboxPage() {
+  const { t } = useLanguage();
   const [items, setItems] = useState<InboxMessage[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -52,8 +54,11 @@ export default function InboxPage() {
   return (
     <AppShell allowedRoles={["manager", "staff"]}>
       <PageHeader
-        title="Unified Request Inbox"
-        subtitle="WhatsApp voice notes (Groq Whisper + Gemini AI), Hindi texts, and missed calls — zero lost requests."
+        title={t("Unified Request Inbox", "व्हाट्सएप व मिस्ड-कॉल इनबॉक्स")}
+        subtitle={t(
+          "WhatsApp voice notes (Groq Whisper + Gemini AI), Hindi texts, and missed calls — zero lost requests.",
+          "व्हाट्सएप वॉयस नोट्स, हिंदी संदेश और मिस्ड कॉल — कोई अनुरोध छूटेगा नहीं।"
+        )}
       />
 
       {loading ? (

@@ -7,6 +7,7 @@ import { DASHBOARD_WIDGETS } from "@/components/widgets/DashboardWidgets";
 import { ErrorState, LoadingState, PageHeader, Toast } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { useLanguage } from "@/lib/i18n";
 import { cn, formatINR } from "@/lib/format";
 import type {
   DashboardRange,
@@ -18,6 +19,7 @@ import type {
 
 export default function DashboardPage() {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const [range, setRange] = useState<DashboardRange>("week");
   const [data, setData] = useState<DashboardResponse | null>(null);
   const [jobs, setJobs] = useState<JobRecord[]>([]);
@@ -95,11 +97,14 @@ export default function DashboardPage() {
   return (
     <AppShell allowedRoles={["owner", "manager"]}>
       <PageHeader
-        title="Role-Based Dashboard"
+        title={t("Role-Based Dashboard", "रोल-आधारित डैशबोर्ड")}
         subtitle={
           user
-            ? `Scope: ${user.scope} • Showing ${visibleWidgets.length} permission-gated widget${visibleWidgets.length !== 1 ? "s" : ""}.`
-            : "Income, running cost, machine utilisation, and dues by village."
+            ? `${t("Scope", "दायरा")}: ${user.scope} • ${t("Showing", "दिख रहे हैं")} ${visibleWidgets.length} ${t("permission-gated widgets", "विजेट")}`
+            : t(
+                "Income, running cost, machine utilisation, and dues by village.",
+                "आय, खर्च, मशीनों का काम और गांव के अनुसार बकाया।"
+              )
         }
         action={
           <>
@@ -114,17 +119,21 @@ export default function DashboardPage() {
                     range === r ? "bg-dharti-800 text-white" : "text-soil-600 hover:bg-soil-50"
                   )}
                 >
-                  {r === "week" ? "This Week" : r === "season" ? "This Season" : "Today"}
+                  {r === "week"
+                    ? t("This Week", "इस सप्ताह")
+                    : r === "season"
+                    ? t("This Season", "इस सीज़न")
+                    : t("Today", "आज")}
                 </button>
               ))}
             </div>
             <button type="button" onClick={exportCsv} className="btn-secondary">
               <Download className="h-4 w-4" />
-              Export CSV
+              {t("Export CSV", "CSV डाउनलोड")}
             </button>
             <button type="button" onClick={shareSummary} className="btn-primary">
               <Share2 className="h-4 w-4" />
-              Share
+              {t("Share", "शेयर करें")}
             </button>
           </>
         }

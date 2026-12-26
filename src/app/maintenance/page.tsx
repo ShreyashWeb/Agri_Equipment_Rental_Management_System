@@ -17,10 +17,12 @@ import {
   Toast,
 } from "@/components/ui";
 import { api } from "@/lib/api";
+import { useLanguage } from "@/lib/i18n";
 import { formatINR } from "@/lib/format";
 import type { MaintenanceAlert, OperatorPayroll, SparePart } from "@/lib/types";
 
 export default function MaintenancePage() {
+  const { t } = useLanguage();
   const [alerts, setAlerts] = useState<MaintenanceAlert[]>([]);
   const [spares, setSpares] = useState<SparePart[]>([]);
   const [payroll, setPayroll] = useState<OperatorPayroll[]>([]);
@@ -56,8 +58,11 @@ export default function MaintenancePage() {
   return (
     <AppShell allowedRoles={["owner", "manager"]}>
       <PageHeader
-        title="Fleet Maintenance & Operator Pay"
-        subtitle="Service-due alerts by engine hours, active breakdowns, spare parts stock & operator hours."
+        title={t("Fleet Maintenance & Operator Pay", "मशीन रखरखाव और ऑपरेटर वेतन")}
+        subtitle={t(
+          "Service-due alerts by engine hours, active breakdowns, spare parts stock & operator hours.",
+          "इंजन घंटे के अनुसार सर्विस अलर्ट, खराबी, स्पेयर पार्ट्स स्टॉक और ऑपरेटर घंटे।"
+        )}
       />
 
       {loading ? (

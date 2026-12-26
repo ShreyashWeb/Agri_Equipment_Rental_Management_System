@@ -19,10 +19,12 @@ import {
   Toast,
 } from "@/components/ui";
 import { api } from "@/lib/api";
+import { useLanguage } from "@/lib/i18n";
 import { cn, formatDate, formatINR } from "@/lib/format";
 import type { Farmer, ToolCondition, ToolRental } from "@/lib/types";
 
 export default function ToolsPage() {
+  const { t } = useLanguage();
   const [tools, setTools] = useState<ToolRental[]>([]);
   const [farmers, setFarmers] = useState<Farmer[]>([]);
   const [tab, setTab] = useState<"out" | "available" | "returned">("out");
@@ -109,8 +111,11 @@ export default function ToolsPage() {
   return (
     <AppShell allowedRoles={["staff", "manager"]}>
       <PageHeader
-        title="Small Tools Store"
-        subtitle="Battery sprayers & water pumps — ₹300/day with ₹1,000 refundable deposit. Track condition, late days & damage."
+        title={t("Small Tools Store", "छोटे उपकरण स्टोर")}
+        subtitle={t(
+          "Battery sprayers & water pumps — ₹300/day with ₹1,000 refundable deposit. Track condition, late days & damage.",
+          "बैटरी स्प्रेयर और पानी पंप — ₹300/दिन व ₹1,000 जमा। देरी और नुकसान की जांच।"
+        )}
       />
 
       {/* Quick counts */}

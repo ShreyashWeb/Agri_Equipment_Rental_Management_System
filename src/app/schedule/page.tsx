@@ -13,6 +13,7 @@ import {
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { useLanguage } from "@/lib/i18n";
 import {
   BOOKING_STATUS_META,
   cn,
@@ -26,6 +27,7 @@ const HOURS = [6, 8, 10, 12, 14, 16, 18, 20];
 
 export default function SchedulePage() {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const [date, setDate] = useState("2027-06-20");
   const [data, setData] = useState<ScheduleResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -80,9 +82,12 @@ export default function SchedulePage() {
   return (
     <AppShell allowedRoles={["manager", "staff", "operator"]}>
       <PageHeader
-        title="Schedule & Fair Queue"
+        title={t("Schedule & Fair Queue", "शेड्यूल और कतार")}
         hindiSubtitle={user?.role === "operator" ? "आज का शेड्यूल और गांव आने-जाने का समय" : undefined}
-        subtitle="See at a glance which machine and operator is free, including drive time between villages."
+        subtitle={t(
+          "See at a glance which machine and operator is free, including drive time between villages.",
+          "एक नज़र में देखें कौन-सी मशीन और ऑपरेटर खाली हैं (गांवों के समय सहित)।"
+        )}
         action={
           <input
             type="date"

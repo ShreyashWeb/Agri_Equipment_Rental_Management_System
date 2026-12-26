@@ -54,7 +54,7 @@ export function AppShell({
   allowedRoles?: UserRole[];
 }) {
   const { user, loading, isDemoMode, logout } = useAuth();
-  const { lang, toggleLang } = useLanguage();
+  const { lang, toggleLang, t } = useLanguage();
   const pathname = usePathname();
   const router = useRouter();
 
@@ -132,10 +132,10 @@ export function AppShell({
                 router.replace("/login");
               }}
               className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-2.5 py-1.5 text-xs font-semibold text-dharti-100 transition hover:bg-white/20 hover:text-white"
-              title="Sign out to switch account"
+              title={t("Sign out to switch account", "खाता बदलने के लिए लॉगआउट करें")}
             >
               <LogOut className="h-3.5 w-3.5" />
-              <span>Logout</span>
+              <span>{t("Logout", "लॉगआउट")}</span>
             </button>
           </div>
         </div>
@@ -172,7 +172,7 @@ export function AppShell({
             aria-label="Sign out"
           >
             <LogOut className="h-3.5 w-3.5" />
-            <span>Logout</span>
+            <span>{t("Logout", "लॉगआउट")}</span>
           </button>
         </div>
       </header>
@@ -182,7 +182,10 @@ export function AppShell({
         {/* Status strip */}
         {isDemoMode && (
           <div className="no-print border-b border-harvest-200 bg-harvest-50 px-4 py-1.5 text-center text-xs font-medium text-harvest-800 lg:px-8 lg:text-left">
-            Mock data mode active • Ready to connect to FastAPI (`NEXT_PUBLIC_USE_MOCK=false`) • No GST on agricultural hire
+            {t(
+              "Mock data mode active • Ready to connect to FastAPI (NEXT_PUBLIC_USE_MOCK=false) • No GST on agricultural hire",
+              "डेमो डेटा मोड चालू • FastAPI से जोड़ने के लिए तैयार • कृषि मशीनरी किराए पर कोई GST नहीं"
+            )}
           </div>
         )}
         <div className="mx-auto max-w-6xl px-4 py-6 lg:px-8">
@@ -191,12 +194,17 @@ export function AppShell({
               <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-harvest-100 text-harvest-700">
                 <ShieldAlert className="h-6 w-6" />
               </div>
-              <h2 className="text-lg font-bold text-soil-900">Screen restricted for your role</h2>
+              <h2 className="text-lg font-bold text-soil-900">
+                {t("Screen restricted for your role", "यह स्क्रीन आपके रोल के लिए नहीं है")}
+              </h2>
               <p className="mt-1 text-sm text-soil-600">
-                You are signed in as <strong>{ROLE_META[user.role].label}</strong>. This page is reserved for {allowedRoles?.join(" / ")}.
+                {t("You are signed in as", "आप लॉगिन हैं:")}{" "}
+                <strong>{ROLE_META[user.role].label}</strong>.{" "}
+                {t("This page is reserved for", "यह पेज केवल इनके लिए है:")}{" "}
+                {allowedRoles?.join(" / ")}.
               </p>
               <Link href={ROLE_META[user.role].homePath} className="btn-primary mt-5">
-                Go to your home screen
+                {t("Go to your home screen", "अपने होम पेज पर जाएं")}
               </Link>
             </div>
           ) : (
@@ -220,7 +228,7 @@ export function AppShell({
               )}
             >
               <Icon className={cn("h-5 w-5", active && "text-dharti-800")} />
-              <span className="truncate">{item.label}</span>
+              <span className="truncate">{lang === "hi" && item.labelHi ? item.labelHi : item.label}</span>
             </Link>
           );
         })}

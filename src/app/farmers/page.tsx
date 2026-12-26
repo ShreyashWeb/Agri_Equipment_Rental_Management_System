@@ -22,10 +22,12 @@ import {
   Toast,
 } from "@/components/ui";
 import { api } from "@/lib/api";
+import { useLanguage } from "@/lib/i18n";
 import { BOOKING_STATUS_META, formatDate, formatINR, SERVICE_META } from "@/lib/format";
 import type { Farmer, Village } from "@/lib/types";
 
 export default function FarmersPage() {
+  const { t } = useLanguage();
   const [farmers, setFarmers] = useState<Farmer[]>([]);
   const [villages, setVillages] = useState<Village[]>([]);
   const [query, setQuery] = useState("");
@@ -124,12 +126,15 @@ export default function FarmersPage() {
   return (
     <AppShell allowedRoles={["manager", "staff"]}>
       <PageHeader
-        title="Farmers & Saved Fields"
-        subtitle="Each field is converted and saved once in acres so returning farmers never repeat bigha math."
+        title={t("Farmers & Saved Fields", "किसान और सेव किए गए खेत")}
+        subtitle={t(
+          "Each field is converted and saved once in acres so returning farmers never repeat bigha math.",
+          "हर खेत एक बार एकड़ में बदलकर सेव होता है ताकि बार-बार बीघा का हिसाब न करना पड़े।"
+        )}
         action={
           <button type="button" onClick={() => setAddFarmerOpen(true)} className="btn-primary">
             <Plus className="h-4 w-4" />
-            Add Farmer
+            {t("Add Farmer", "नया किसान जोड़ें")}
           </button>
         }
       />
