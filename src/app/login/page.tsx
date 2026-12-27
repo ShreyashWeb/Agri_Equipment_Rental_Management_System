@@ -401,7 +401,7 @@ export default function LoginPage() {
 
             {/* 4. New user? Sign up */}
             <p className="text-center text-base text-soil-700">
-              {t("New user?", "नए उपयोगकर्ता?")}{" "}
+              {t("New staff / operator?", "नए स्टाफ / ऑपरेटर?")}{" "}
               <Link
                 href="/signup"
                 className="font-bold text-dharti-800 underline hover:text-dharti-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-dharti-700"
@@ -409,6 +409,19 @@ export default function LoginPage() {
                 {t("Sign up", "साइन अप करें")}
               </Link>
             </p>
+
+            {/* 5. Public Farmer Self-Registration (no password needed) */}
+            <div className="rounded-xl border border-dharti-200 bg-dharti-50/70 p-3 text-center">
+              <p className="text-xs font-semibold text-dharti-900">
+                {t("Are you a Farmer? Register your farm once — no login needed.", "क्या आप किसान हैं? बिना पासवर्ड 30 सेकंड में पंजीकरण करें।")}
+              </p>
+              <Link
+                href="/register-farmer"
+                className="mt-1.5 inline-flex items-center gap-1.5 text-sm font-bold text-dharti-800 underline hover:text-dharti-700"
+              >
+                {t("Farmer Self-Registration →", "किसान पंजीकरण करें →")}
+              </Link>
+            </div>
           </div>
         </div>
       </main>

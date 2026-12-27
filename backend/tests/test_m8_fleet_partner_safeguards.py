@@ -280,3 +280,55 @@ def test_public_whatsapp_confirm_link_dispute_and_confirm_without_login(client, 
     assert ok.json()["confirmed"] is True
     db.refresh(tractor)
     assert tractor.engine_hours == Decimal("102.5")
+
+
+def test_public_farmer_self_registration_and_bigha_conversion(client, db):
+    from app.chat.agent import find_farmer_by_phone
+    from tests.factories import make_village
+
+    v = make_village(db)
+    db.flush()
+
+    # Public villages list works with no Authorization header
+    v_res = client.get("/api/v1/public/villages")
+    assert v_res.status_code == 200
+    assert any(item["id"] == v.id for item in v_res.json())
+
+    # Register farmer with 4 bigha -> auto-converted to acres (4 * 0.625 = 2.5 acres)
+    reg = client.post(
+        "/api/v1/public/register-farmer",
+        json={
+            "name": "Vikram Patidar",
+            "phone": "9826012345",
+            "village_id": v.id,
+            "field_label": "Nadi wala khet",
+            "area": 4,
+            "unit": "bigha",
+            "crop": "Soybean",
+        },
+    )
+    assert reg.status_code == 201
+    data = reg.json()
+    assert data["name"] == "Vikram Patidar"
+    assert data["whatsapp_number"] == "919826012345"
+    assert data["area_acres"] == 2.5
+    assert data["whatsapp_ready"] is True
+
+    # Immediately recognized by WhatsApp bot phone lookup
+    found = find_farmer_by_phone(db, "919826012345")
+    assert found is not None
+    assert found.name == "Vikram Patidar"
+
+    # Duplicate phone rejected cleanly with 409
+    dup = client.post(
+        "/api/v1/public/register-farmer",
+        json={
+            "name": "Duplicate Farmer",
+            "phone": "9826012345",
+            "village_id": v.id,
+            "field_label": "Home field",
+            "area": 2,
+            "unit": "acre",
+        },
+    )
+    assert dup.status_code == 409

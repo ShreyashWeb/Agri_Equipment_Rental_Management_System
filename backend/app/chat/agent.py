@@ -29,7 +29,8 @@ SYSTEM_PROMPT = (
 )
 
 UNKNOWN_FARMER_REPLY = (
-    "नमस्ते! आपका नंबर हमारे रिकॉर्ड में नहीं है। हमने आपका संदेश ऑफिस को भेज दिया है, वे जल्द संपर्क करेंगे।"
+    "नमस्ते! आपका नंबर हमारे रिकॉर्ड में नहीं है। हमने आपका संदेश ऑफिस को भेज दिया है, वे जल्द संपर्क करेंगे।\n"
+    "आप खुद भी 30 सेकंड में पंजीकरण कर सकते हैं: {register_url}"
 )
 AI_ERROR_REPLY = (
     "माफ कीजिए, अभी ऑटोमेटिक सेवा में दिक्कत है। आपका संदेश ऑफिस इनबॉक्स में सेव हो गया है, स्टाफ जल्द संपर्क करेगा।"
@@ -205,10 +206,12 @@ def handle_incoming_message(
                 lead_text = transcribe_with_groq(audio_bytes, mime_type)
             except Exception:
                 lead_text = "[voice note from unknown number]"
+        register_url = f"{get_settings().frontend_origin.rstrip('/')}/register-farmer"
+        reply_text = UNKNOWN_FARMER_REPLY.format(register_url=register_url)
         db.add(InboxItem(kind="lead", farmer_id=None, phone=digits, text=lead_text, status="open"))
-        db.add(ChatMessage(phone=digits, farmer_id=None, direction="out", kind="text", text=UNKNOWN_FARMER_REPLY))
+        db.add(ChatMessage(phone=digits, farmer_id=None, direction="out", kind="text", text=reply_text))
         db.commit()
-        return {"duplicate": False, "reply": UNKNOWN_FARMER_REPLY, "farmer_id": None, "booking_id": None}
+        return {"duplicate": False, "reply": reply_text, "farmer_id": None, "booking_id": None}
 
     # 3. Load session for multi-turn context (previous_interaction_id)
     session_row = db.get(ChatSession, digits)

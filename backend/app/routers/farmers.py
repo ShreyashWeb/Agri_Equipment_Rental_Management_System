@@ -1,7 +1,9 @@
 """Farmers and fields routes: GET/POST /farmers, GET /farmers/{id}, POST /fields."""
 from decimal import Decimal, ROUND_HALF_UP
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field as PydField
 from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -9,6 +11,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.auth.deps import require
 from app.db import get_db
 from app.errors import ApiError
+from app.models.activity import InboxItem
 from app.models.booking import Booking
 from app.models.core import DistrictUnit, Farmer, FarmerGroup, Field, User, Village
 from app.models.money import Bill
@@ -199,3 +202,99 @@ def create_field(
         entered_unit=field.entered_unit,
         crop=field.crop,
     )
+
+
+class PublicFarmerRegisterIn(BaseModel):
+    name: str = PydField(min_length=2, max_length=100)
+    phone: str = PydField(pattern=r"^[0-9]{10}$")
+    village_id: int
+    field_label: str = PydField(default="Home field", min_length=1, max_length=80)
+    area: float = PydField(gt=0, le=500)
+    unit: Literal["acre", "bigha"] = "acre"
+    crop: str | None = PydField(default=None, max_length=60)
+
+
+@router.get("/public/villages")
+def list_public_villages(db: Session = Depends(get_db)) -> list[dict]:
+    """Public read-only village list for the no-login /register-farmer form."""
+    villages = db.scalars(select(Village).order_by(Village.name.asc())).all()
+    units = {u.district: float(u.acres_per_bigha) for u in db.scalars(select(DistrictUnit)).all()}
+    return [
+        {
+            "id": v.id,
+            "name": v.name,
+            "district": v.district,
+            "acres_per_bigha": units.get(v.district, 0.625),
+        }
+        for v in villages
+    ]
+
+
+@router.post("/public/register-farmer", status_code=201)
+def public_register_farmer(
+    body: PublicFarmerRegisterIn,
+    db: Session = Depends(get_db),
+) -> dict:
+    """Public no-login farmer self-registration: saves farmer + first field and enables WhatsApp booking."""
+    village = db.get(Village, body.village_id)
+    if village is None:
+        raise ApiError(404, "not_found", "Village not found")
+
+    entered = Decimal(str(body.area)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    if body.unit == "bigha":
+        unit_row = db.get(DistrictUnit, village.district)
+        factor = unit_row.acres_per_bigha if unit_row is not None else Decimal("0.625")
+        area_acres = (Decimal(str(body.area)) * factor).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    else:
+        area_acres = entered
+
+    if area_acres <= 0:
+        raise ApiError(400, "bad_request", "Field area must be positive")
+
+    wa_number = f"91{body.phone}"
+    farmer = Farmer(
+        name=body.name.strip(),
+        phone=body.phone,
+        whatsapp_number=wa_number,
+        village_id=village.id,
+    )
+    db.add(farmer)
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise ApiError(409, "conflict", "This mobile number is already registered with Dharti")
+
+    field = Field(
+        farmer_id=farmer.id,
+        village_id=village.id,
+        label=body.field_label.strip(),
+        area_acres=area_acres,
+        entered_area=entered,
+        entered_unit=body.unit,
+        crop=body.crop.strip() if body.crop else None,
+    )
+    db.add(field)
+    db.add(
+        InboxItem(
+            kind="lead",
+            farmer_id=farmer.id,
+            phone=farmer.phone,
+            text=(
+                f"Self-registered farmer: {farmer.name} ({village.name}) — "
+                f"{field.label} ({float(area_acres)} acres, {field.crop or 'crop not set'})"
+            ),
+            status="done",
+        )
+    )
+    db.commit()
+    return {
+        "id": farmer.id,
+        "name": farmer.name,
+        "phone": farmer.phone,
+        "whatsapp_number": farmer.whatsapp_number,
+        "village": village.name,
+        "field_label": field.label,
+        "area_acres": float(area_acres),
+        "whatsapp_ready": True,
+    }
